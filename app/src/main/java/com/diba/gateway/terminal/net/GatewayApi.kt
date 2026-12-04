@@ -28,6 +28,7 @@ class GatewayApi(private val settings: Settings, private val device: DeviceInfo)
             c.requestMethod = method
             c.connectTimeout = 10000; c.readTimeout = 25000
             c.setRequestProperty("Accept", "application/json")
+            c.setRequestProperty("x-device-serial", device.serial)
             if (auth && settings.secretKey.isNotBlank()) c.setRequestProperty("Authorization", "Bearer ${settings.secretKey}")
             if (body != null) {
                 c.doOutput = true
