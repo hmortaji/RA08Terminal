@@ -196,7 +196,7 @@ private fun ConnectionTab(core: TerminalCore) {
             Txt("Users are fetched from", size = 12, color = T.mute)
             DButton("Use default server", { url = com.diba.gateway.terminal.data.Settings.DEFAULT_SERVER }, small = true)
         }
-        Txt(url.trim().trimEnd('/') + "/api/gateway/edge/terminal/sync", size = 11, color = T.fg, mono = true)
+        Txt(url.trim().trimEnd('/') + "/api/gateway/edge/users", size = 11, color = T.fg, mono = true)
         Field("Device serial", serial, { serial = it }, mono = true, hint = core.device.hardwareSerial)
         Txt("Leave empty to use this terminal's own serial, ${core.device.hardwareSerial}", size = 11, color = T.mute)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

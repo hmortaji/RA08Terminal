@@ -74,15 +74,15 @@ class SyncManager(
         )
     }
 
-    /** Used by the "Test connection" button. Returns a short message for the screen. */
+    /** Used by the "Test connection" button. Gets the configuration, then the users. Returns a short message for the screen. */
     fun test(): String {
         if (!settings.isConfigured) return "Enter the Gateway ID first"
         return try {
             api.fetchConfiguration()
             val t0 = System.currentTimeMillis()
-            api.heartbeat(heartbeatBody())
+            val users = api.users()
             _latency.value = (System.currentTimeMillis() - t0).toInt(); _link.value = LinkState.ONLINE; failures = 0
-            "Connected in ${_latency.value} ms"
+            "Connected in ${_latency.value} ms, ${users.size} users"
         } catch (e: HttpFailure) { "Gateway answered: ${e.message}" } catch (e: Exception) { "No answer: ${e.message ?: e.javaClass.simpleName}" }
     }
 
@@ -97,67 +97,57 @@ class SyncManager(
         if (!settings.isConfigured) { _link.value = LinkState.NOT_SET_UP; return }
 
         try {
-            if (settings.secretKey.isBlank()) runCatching { api.fetchConfiguration() }
+            // configuration first (gives the secret key), then the users
+            if (settings.secretKey.isBlank()) api.fetchConfiguration()
             val t0 = System.currentTimeMillis()
-            val hb = api.heartbeat(heartbeatBody())
+            val users = api.users()
             _latency.value = (System.currentTimeMillis() - t0).toInt()
             failures = 0; _link.value = LinkState.ONLINE; _message.value = ""
-            hb.optJSONArray("commands")?.let { arr ->
+            applyUsers(users)
+        } catch (e: HttpFailure) {
+            failures++; _message.value = e.message ?: ""
+            _link.value = if (e.code in 400..499 && e.code != 408) LinkState.OFFLINE else if (failures >= 3) LinkState.OFFLINE else LinkState.RECONNECTING
+            return
+        } catch (e: Exception) {
+            failures++; _message.value = e.message ?: e.javaClass.simpleName
+            _link.value = if (failures >= 3) LinkState.OFFLINE else LinkState.RECONNECTING
+            return
+        }
+
+        // These endpoints are still proposals (docs/GATEWAY_ENDPOINTS_SPEC.md). Until the gateway has them,
+        // their failures are only logged and do not mark the terminal offline.
+        runCatching {
+            api.heartbeat(heartbeatBody()).optJSONArray("commands")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val c = arr.getJSONObject(i)
                     val (ok, msg) = runCatching { runCommand(c.getString("type"), c) }.getOrElse { false to (it.message ?: "failed") }
                     runCatching { api.ackCommand(c.getString("commandId"), ok, msg) }
                 }
             }
-            syncPeople()
-            reportEnrolments()
-            uploadEvents()
-        } catch (e: HttpFailure) {
-            failures++; _message.value = e.message ?: ""
-            _link.value = if (e.code in 400..499 && e.code != 408) LinkState.OFFLINE else if (failures >= 3) LinkState.OFFLINE else LinkState.RECONNECTING
-        } catch (e: Exception) {
-            failures++; _message.value = e.message ?: e.javaClass.simpleName
-            _link.value = if (failures >= 3) LinkState.OFFLINE else LinkState.RECONNECTING
-        }
+        }.onFailure { Log.i("Sync", "heartbeat: $it") }
+        runCatching { reportEnrolments() }.onFailure { Log.i("Sync", "enrolment results: $it") }
+        runCatching { uploadEvents() }.onFailure { Log.i("Sync", "events: $it") }
     }
 
-    private fun syncPeople() {
-        var guard = 0
-        do {
-            val r = api.sync(settings.syncCursor)
-            if (r.optBoolean("fullResync")) { engine.clearAll(); db.clearPeople() }
-            r.optJSONArray("rules")?.let { for (i in 0 until it.length()) db.upsertRule(it.getJSONObject(i)) }
-            r.optJSONArray("removedRuleIds")?.let { for (i in 0 until it.length()) db.deleteRule(it.getString(i)) }
-            r.optJSONArray("people")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val p = arr.getJSONObject(i)
-                    val pid = p.getString("personId")
-                    val rules = ArrayList<String>().also { l -> p.optJSONArray("rules")?.let { a -> for (k in 0 until a.length()) l.add(a.getString(k)) } }
-                    db.upsertPerson(PersonAccess(pid, p.optString("name"), p.optString("status", "active"),
-                        p.optString("validFrom").takeIf { it.isNotBlank() && it != "null" }, p.optString("validTo").takeIf { it.isNotBlank() && it != "null" }, rules))
-                    p.optJSONArray("photos")?.let { ph ->
-                        for (k in 0 until ph.length()) {
-                            val o = ph.getJSONObject(k)
-                            val stale = db.putPhoto(o.getString("photoId"), pid, o.optString("version"), o.getString("uri"), o.optString("uriExpiresAt").takeIf { it.isNotBlank() })
-                            if (stale != null) engine.remove(stale)
-                        }
-                    }
-                }
-            }
-            r.optJSONArray("removedPhotoIds")?.let { arr ->
-                for (i in 0 until arr.length()) { val id = arr.getString(i); db.face(id)?.faceToken?.let(engine::remove); db.deletePhoto(id) }
-            }
-            r.optJSONArray("removedPersonIds")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val pid = arr.getString(i)
-                    db.tokensForPerson(pid).forEach { engine.remove(it.second) }
-                    db.photosForPerson(pid).forEach(db::deletePhoto); db.deletePerson(pid)
-                }
-            }
-            r.optString("cursor").takeIf { it.isNotBlank() }?.let { settings.syncCursor = it }
-            settings.lastSyncAt = System.currentTimeMillis()
-            db.addLog("sys", "Sync finished", "${r.optJSONArray("people")?.length() ?: 0} people changed")
-        } while (r.optBoolean("hasMore") && ++guard < 20)
+    /** The users call returns the full list, so anyone no longer in it is removed from the terminal. */
+    private fun applyUsers(users: List<GatewayUsers.User>) {
+        val keep = HashSet<String>()
+        for (u in users) {
+            keep.add(u.personId)
+            // keep any time rules already stored for this person; the users list does not carry rules
+            val rules = db.person(u.personId)?.ruleIds ?: emptyList()
+            db.upsertPerson(PersonAccess(u.personId, u.name, u.status, u.validFrom, u.validTo, rules))
+            val photoIds = u.photos.map { it.photoId }.toSet()
+            for (ph in u.photos) db.putPhoto(ph.photoId, u.personId, ph.version, ph.uri, null)?.let(engine::remove)
+            for (old in db.photosForPerson(u.personId)) if (old !in photoIds) { db.face(old)?.faceToken?.let(engine::remove); db.deletePhoto(old) }
+        }
+        var removed = 0
+        for (pid in db.personIds()) if (pid !in keep) {
+            db.tokensForPerson(pid).forEach { engine.remove(it.second) }
+            db.photosForPerson(pid).forEach(db::deletePhoto); db.deletePerson(pid); removed++
+        }
+        settings.lastSyncAt = System.currentTimeMillis()
+        db.addLog("sys", "Users fetched", "${users.size} users" + if (removed > 0) ", $removed removed" else "")
     }
 
     /** Downloads and enrols waiting photos one at a time. Runs at background priority and never blocks recognition. */
