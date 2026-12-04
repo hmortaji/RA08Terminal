@@ -1,0 +1,57 @@
+package com.diba.gateway.terminal.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.provider.Settings as AndroidSettings
+
+/** All terminal options, stored on the device. Values here are the defaults shown in the Settings screen. */
+class Settings(private val ctx: Context) {
+    companion object { const val DEFAULT_SERVER = "https://diba-dev.azurewebsites.net" }
+
+    private val p: SharedPreferences = ctx.getSharedPreferences("terminal", Context.MODE_PRIVATE)
+
+    private fun s(k: String, d: String) = p.getString(k, d) ?: d
+    private fun i(k: String, d: Int) = p.getInt(k, d)
+    private fun b(k: String, d: Boolean) = p.getBoolean(k, d)
+    private fun put(k: String, v: Any) = p.edit().apply {
+        when (v) { is String -> putString(k, v); is Int -> putInt(k, v); is Boolean -> putBoolean(k, v); is Long -> putLong(k, v) }
+    }.apply()
+
+    var gatewayId: String get() = s("gatewayId", ""); set(v) = put("gatewayId", v.trim())
+    var serverUrl: String get() = s("serverUrl", DEFAULT_SERVER); set(v) = put("serverUrl", v.trim().trimEnd('/'))
+    var secretKey: String get() = s("secretKey", ""); set(v) = put("secretKey", v)
+    var doorName: String get() = s("doorName", "Main entrance"); set(v) = put("doorName", v)
+    var doorLabel: String get() = s("doorLabel", "Door 1"); set(v) = put("doorLabel", v)
+
+    var relaySeconds: Int get() = i("relaySeconds", 3); set(v) = put("relaySeconds", v.coerceIn(1, 10))
+    var exitButton: Boolean get() = b("exitButton", false); set(v) = put("exitButton", v)
+    var tamperAlarm: Boolean get() = b("tamperAlarm", false); set(v) = put("tamperAlarm", v)
+    var wiegandOut: Boolean get() = b("wiegandOut", false); set(v) = put("wiegandOut", v)
+
+    var matchThreshold: Int get() = i("matchThreshold", 65); set(v) = put("matchThreshold", v)
+    var minFace: Int get() = i("minFace", 40); set(v) = put("minFace", v)
+    var liveness: Boolean get() = b("liveness", true); set(v) = put("liveness", v)
+    var livenessThreshold: Int get() = i("livenessThreshold", 65); set(v) = put("livenessThreshold", v)
+    var rejectBlur: Boolean get() = b("rejectBlur", true); set(v) = put("rejectBlur", v)
+    var rejectPose: Boolean get() = b("rejectPose", true); set(v) = put("rejectPose", v)
+
+    var saverSeconds: Int get() = i("saverSeconds", 60); set(v) = put("saverSeconds", v)
+    var showClock: Boolean get() = b("showClock", true); set(v) = put("showClock", v)
+    var brightness: Int get() = i("brightness", 80); set(v) = put("brightness", v.coerceIn(10, 100))
+    var showName: Boolean get() = b("showName", true); set(v) = put("showName", v)
+
+    var startAtBoot: Boolean get() = b("startAtBoot", true); set(v) = put("startAtBoot", v)
+    var lockToApp: Boolean get() = b("lockToApp", true); set(v) = put("lockToApp", v)
+    var pin: String get() = s("pin", "1234"); set(v) = put("pin", v)
+
+    var featureVersion: String get() = s("featureVersion", ""); set(v) = put("featureVersion", v)
+    var syncCursor: String get() = s("syncCursor", ""); set(v) = put("syncCursor", v)
+    var lastSyncAt: Long get() = p.getLong("lastSyncAt", 0L); set(v) = put("lastSyncAt", v)
+
+    /** Gateway ID entered and server known. */
+    val isConfigured: Boolean get() = gatewayId.isNotBlank() && serverUrl.isNotBlank()
+
+    @Suppress("HardwareIds")
+    val fallbackSerial: String
+        get() = "RA08-" + (AndroidSettings.Secure.getString(ctx.contentResolver, AndroidSettings.Secure.ANDROID_ID) ?: "unknown").takeLast(8).uppercase()
+}

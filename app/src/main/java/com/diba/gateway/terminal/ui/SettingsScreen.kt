@@ -1,0 +1,403 @@
+package com.diba.gateway.terminal.ui
+
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.border
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedContent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.diba.gateway.terminal.MainActivity
+import com.diba.gateway.terminal.core.TerminalCore
+import com.diba.gateway.terminal.data.LinkState
+import com.diba.gateway.terminal.data.LogRow
+import com.diba.gateway.terminal.data.PersonRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private val SECTIONS = listOf(
+    "conn" to "Connection", "users" to "Users", "logs" to "Logs", "door" to "Door", "recog" to "Recognition", "disp" to "Display", "dev" to "Device"
+)
+private const val CHEVRON = "M9 6l6 6-6 6"
+private const val BACK = "M15 6l-6 6 6 6"
+
+/** Settings home is a grid of tiles. Each tile opens one section, and the back arrow returns to the grid. */
+@Composable
+fun SettingsScreen(core: TerminalCore, onClose: () -> Unit) {
+    var section by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = section != null) { section = null }
+
+    Box(Modifier.fillMaxSize().background(T.bg)) {
+        Column(Modifier.align(Alignment.TopCenter).widthIn(max = 620.dp).fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                    if (section == null) {
+                        DibaMark(Modifier.size(width = 22.dp, height = 29.dp)); Txt("Settings", size = 19, weight = FontWeight.Bold)
+                    } else {
+                        Box(Modifier.offset(x = (-10).dp).size(44.dp).clip(RoundedCornerShape(12.dp)).clickable { section = null }, contentAlignment = Alignment.Center) {
+                            LineIcon(BACK, T.fg, 22.dp)
+                        }
+                        Txt(SECTIONS.first { it.first == section }.second, Modifier.offset(x = (-10).dp), size = 19, weight = FontWeight.Bold)
+                    }
+                }
+                DButton("Close", onClose, small = true)
+            }
+            AnimatedContent(
+                targetState = section, modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    if (targetState != null) (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { it / 14 }) togetherWith fadeOut(tween(120))
+                    else (fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.97f)) togetherWith fadeOut(tween(100))
+                }, label = "settings"
+            ) { sec ->
+                if (sec == null) Hub(core) { section = it }
+                else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (sec) {
+                        "conn" -> ConnectionTab(core)
+                        "users" -> UsersTab(core)
+                        "logs" -> LogsTab(core)
+                        "door" -> DoorTab(core)
+                        "recog" -> RecognitionTab(core)
+                        "disp" -> DisplayTab(core)
+                        else -> DeviceTab(core)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Hub(core: TerminalCore, open: (String) -> Unit) {
+    val s = core.settings
+    val link by core.link.collectAsState(); val latency by core.latency.collectAsState()
+    val info by core.sync.info.collectAsState()
+    var last by remember { mutableStateOf<LogRow?>(null) }
+    LaunchedEffect(Unit) { while (true) { last = withContext(Dispatchers.IO) { core.db.logs("all", 1).firstOrNull() }; delay(2000) } }
+    val sys = remember { core.device.system(core.engine.licensed, core.engine.version) }
+
+    val tiles = listOf(
+        Triple("users", "Users", "${info.enrolled} faces \u00b7 ${info.problems} need a photo"),
+        Triple("logs", "Logs", last?.let { "Last: ${it.title} \u00b7 ${fmt(it.ts, "HH:mm")}" } ?: "Nothing logged yet"),
+        Triple("door", "Door", "Relay open for ${s.relaySeconds} s"),
+        Triple("recog", "Recognition", "Strictness ${s.matchThreshold} \u00b7 live check ${if (s.liveness) "on" else "off"}"),
+        Triple("disp", "Display", "Screensaver after ${s.saverSeconds} s"),
+        Triple("dev", "Device", "${sys.model.take(14)} \u00b7 app ${sys.appVersion}")
+    )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cols = if (maxWidth > 520.dp) 3 else 2
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // connection is the one people open most, so it gets a full-width tile with the live link state
+            HubTile(Svg.TABS["conn"] ?: "", "Connection", if (s.gatewayId.isBlank()) "Not set up" else s.gatewayId, wide = true, mono = s.gatewayId.isNotBlank(),
+                trailing = { ConnPill(link, latency) }) { open("conn") }
+            tiles.chunked(cols).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { (key, title, sub) -> HubTile(Svg.TABS[key] ?: "", title, sub, Modifier.weight(1f)) { open(key) } }
+                    repeat(cols - row.size) { Box(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HubTile(icon: String, title: String, sub: String, modifier: Modifier = Modifier, wide: Boolean = false, mono: Boolean = false,
+                    trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    val iconBox: @Composable () -> Unit = {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(T.brand.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { LineIcon(icon, T.brand, 22.dp) }
+    }
+    if (wide) {
+        Row(modifier.fillMaxWidth().clip(shape).background(T.bg2).border(1.dp, T.line, shape).clickable(onClick = onClick).padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            iconBox()
+            Column(Modifier.weight(1f)) { Txt(title, size = 15, weight = FontWeight.Bold); Txt(sub, size = 12, color = T.mute, mono = mono, maxLines = 1) }
+            trailing?.invoke()
+            LineIcon(CHEVRON, T.mute, 18.dp)
+        }
+    } else {
+        Box(modifier.heightIn(min = 118.dp).clip(shape).background(T.bg2).border(1.dp, T.line, shape).clickable(onClick = onClick).padding(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                iconBox()
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Txt(title, size = 15, weight = FontWeight.Bold); Txt(sub, size = 12, color = T.mute) }
+            }
+            Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-2).dp)) { LineIcon(CHEVRON, T.mute, 18.dp) }
+        }
+    }
+}
+
+private fun fmt(ts: Long, pattern: String) = SimpleDateFormat(pattern, Locale.ENGLISH).format(Date(ts))
+
+@Composable
+private fun ConnectionTab(core: TerminalCore) {
+    val s = core.settings
+    var gw by remember { mutableStateOf(s.gatewayId) }
+    var url by remember { mutableStateOf(s.serverUrl) }
+    var msg by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val link by core.link.collectAsState(); val latency by core.latency.collectAsState()
+    val info by core.sync.info.collectAsState(); val problem by core.sync.message.collectAsState()
+    LaunchedEffect(Unit) { while (true) { withContext(Dispatchers.IO) { core.sync.refreshCounters() }; delay(2000) } }
+    // edits are kept a moment after typing stops, so leaving this page without pressing Save does not lose them
+    LaunchedEffect(gw, url) {
+        if (gw.trim() != s.gatewayId || url.trim().trimEnd('/') != s.serverUrl) { delay(900); core.saveConnection(gw, url); msg = "Saved" }
+    }
+
+    Card("Gateway") {
+        Field("Gateway ID", gw, { gw = it }, mono = true, hint = "for example gateway-001")
+        Field("Server", url, { url = it }, mono = true, hint = com.diba.gateway.terminal.data.Settings.DEFAULT_SERVER)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Txt("Users are fetched from", size = 12, color = T.mute)
+            DButton("Use default server", { url = com.diba.gateway.terminal.data.Settings.DEFAULT_SERVER }, small = true)
+        }
+        Txt(url.trim().trimEnd('/') + "/api/gateway/edge/terminal/sync", size = 11, color = T.fg, mono = true)
+        Field("Device serial", core.device.serial, {}, mono = true, readOnly = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DButton("Test connection", {
+                core.saveConnection(gw, url); msg = "Testing…"
+                scope.launch(Dispatchers.IO) { val r = core.sync.test(); withContext(Dispatchers.Main) { msg = r } }
+            }, Modifier.weight(1f), primary = true)
+            DButton("Save", { core.saveConnection(gw, url); msg = "Saved" }, Modifier.weight(1f))
+        }
+        if (msg.isNotEmpty()) Txt(msg, size = 12.5.toInt(), color = if (msg.startsWith("Connected") || msg == "Saved") T.ok else T.mute)
+    }
+    Card("Status") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            ConnPill(link, latency)
+            if (link == LinkState.ONLINE && latency > 0) Txt("$latency ms", size = 12, color = T.mute, mono = true)
+        }
+        Kv(listOf(
+            "Last sync" to (if (info.lastSync > 0) fmt(info.lastSync, "d MMM HH:mm:ss") else "Never"),
+            "People" to info.people.toString(), "Enrolled" to info.enrolled.toString(), "Photos waiting" to info.pending.toString(),
+            "Events waiting" to info.eventsWaiting.toString()
+        ))
+        if (problem.isNotEmpty() && link != LinkState.ONLINE) Txt(problem, size = 12, color = T.warn)
+        DButton("Sync now", { core.sync.syncNow() })
+    }
+}
+
+private val AVATARS = listOf(Color(0xFF7FD6E8), Color(0xFF9BE3C0), Color(0xFFF3CF8E), Color(0xFFC6B4F0), Color(0xFFF0A9A0))
+
+@Composable
+private fun UsersTab(core: TerminalCore) {
+    var query by remember { mutableStateOf("") }
+    var list by remember { mutableStateOf(emptyList<PersonRow>()) }
+    val info by core.sync.info.collectAsState()
+    var confirm by remember { mutableStateOf(false) }
+    LaunchedEffect(query) { while (true) { list = withContext(Dispatchers.IO) { core.db.people(query) }; delay(2000) } }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Stat("${info.enrolled}", "Enrolled faces", Modifier.weight(1f))
+        Stat("${info.problems}", "Need a new photo", Modifier.weight(1f), if (info.problems > 0) T.warn else T.fg)
+    }
+    Field("", query, { query = it }, hint = "Search by name")
+    Card {
+        if (list.isEmpty()) Txt(if (core.settings.isConfigured) "No people yet. They appear after the first sync." else "Set the Gateway ID on the Connection tab to load people.", size = 13, color = T.mute)
+        list.forEachIndexed { i, p ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(T.line))
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(38.dp).clip(CircleShape).background(AVATARS[Math.abs(p.name.hashCode()) % AVATARS.size]), contentAlignment = Alignment.Center) {
+                    Txt(p.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }, size = 13, color = T.onBrand, weight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f)) { Txt(p.name, size = 14, weight = FontWeight.SemiBold, maxLines = 1); Txt(p.detail, size = 12, color = T.mute, maxLines = 1) }
+                when (p.status) {
+                    "enrolled" -> Tag("Enrolled", T.ok); "rejected" -> Tag("Rejected", T.bad); "pending" -> Tag("Pending", T.warn); else -> Tag("No photo", T.mute)
+                }
+            }
+        }
+    }
+    DButton(if (confirm) "Tap again to confirm" else "Enrol all again", { if (confirm) { core.reenrolAll(); confirm = false } else confirm = true }, danger = confirm)
+}
+
+@Composable
+private fun Stat(value: String, label: String, modifier: Modifier, color: Color = T.fg) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(T.bg).padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Txt(value, size = 22, color = color, mono = true); Txt(label, size = 12, color = T.mute)
+    }
+}
+
+@Composable
+private fun LogsTab(core: TerminalCore) {
+    var filter by remember { mutableStateOf("all") }
+    var rows by remember { mutableStateOf(emptyList<LogRow>()) }
+    val info by core.sync.info.collectAsState()
+    LaunchedEffect(filter) { while (true) { rows = withContext(Dispatchers.IO) { core.db.logs(filter) }; delay(1500) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("all" to "All", "ok" to "Granted", "bad" to "Denied", "sys" to "System").forEach { (k, l) -> Chip(l, filter == k) { filter = k } }
+    }
+    Card {
+        if (rows.isEmpty()) Txt("Nothing logged yet.", size = 13, color = T.mute)
+        rows.forEachIndexed { i, r ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(T.line))
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Txt(fmt(r.ts, "HH:mm"), Modifier.width(46.dp), size = 12, color = T.mute, mono = true)
+                Column(Modifier.weight(1f)) { Txt(r.title, size = 13, weight = FontWeight.SemiBold, maxLines = 1); Txt(r.detail, size = 11, color = T.mute, maxLines = 1) }
+                when (r.kind) { "ok" -> Tag("Granted", T.ok); "bad" -> Tag("Denied", T.bad); else -> Tag("System", T.mute) }
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Txt("${info.eventsWaiting} events waiting to upload", size = 12, color = T.mute)
+        DButton("Upload now", { core.sync.syncNow() }, small = true)
+    }
+}
+
+@Composable
+private fun DoorTab(core: TerminalCore) {
+    val s = core.settings
+    var secs by remember { mutableStateOf(s.relaySeconds) }
+    var msg by remember { mutableStateOf("The terminal has one relay. It switches the door lock.") }
+    var good by remember { mutableStateOf(false) }
+    var exit by remember { mutableStateOf(s.exitButton) }
+    var tamper by remember { mutableStateOf(s.tamperAlarm) }
+    var wieg by remember { mutableStateOf(s.wiegandOut) }
+    val scope = rememberCoroutineScope()
+    Card("Relay") {
+        SliderRow("Keep door open", secs, 1..10, { secs = it; s.relaySeconds = it }, { "$it s" })
+        DButton("Test relay", {
+            scope.launch(Dispatchers.IO) {
+                val ok = core.testRelay()
+                withContext(Dispatchers.Main) { good = ok; msg = if (ok) "Relay on. Closing in $secs s." else "The board did not accept the relay command." }
+                if (ok) { delay(secs * 1000L); withContext(Dispatchers.Main) { good = false; msg = "Relay closed." } }
+            }
+        }, primary = true)
+        Txt(msg, size = 12, color = if (good) T.ok else T.mute)
+    }
+    Card("Inputs and outputs") {
+        ToggleRow("Exit button", "Opens the door from inside", exit) { exit = it; s.exitButton = it }
+        ToggleRow("Tamper alarm", "Report when the case is opened", tamper) { tamper = it; s.tamperAlarm = it }
+        ToggleRow("Wiegand output", "26 bit card number to a controller", wieg) { wieg = it; s.wiegandOut = it }
+        Txt("These three are saved but not connected yet. They need the pin map from the manufacturer.", size = 12, color = T.warn)
+    }
+}
+
+@Composable
+private fun RecognitionTab(core: TerminalCore) {
+    val s = core.settings
+    var match by remember { mutableStateOf(s.matchThreshold) }
+    var minFace by remember { mutableStateOf(s.minFace) }
+    var live by remember { mutableStateOf(s.liveness) }
+    var liveTh by remember { mutableStateOf(s.livenessThreshold) }
+    var blur by remember { mutableStateOf(s.rejectBlur) }
+    var pose by remember { mutableStateOf(s.rejectPose) }
+    Card("Matching") {
+        SliderRow("Match strictness", match, 40..95, { match = it; s.matchThreshold = it })
+        SliderRow("Smallest face", minFace, 0..200, { minFace = it; s.minFace = it }, { "$it px" }, step = 10)
+        ToggleRow("Live person check", "Blocks photos and screens", live) { live = it; s.liveness = it }
+        SliderRow("Live check strictness", liveTh, 40..95, { liveTh = it; s.livenessThreshold = it })
+        Txt("Strictness applies at once. Face size and the live check switch apply after the app restarts.", size = 12, color = T.mute)
+    }
+    Card("Enrolment photo quality") {
+        ToggleRow("Reject blurred photos", null, blur) { blur = it; s.rejectBlur = it; core.onRecognitionChanged() }
+        ToggleRow("Reject strong head turn", "More than 35 degrees", pose) { pose = it; s.rejectPose = it; core.onRecognitionChanged() }
+    }
+}
+
+@Composable
+private fun DisplayTab(core: TerminalCore) {
+    val s = core.settings
+    var saver by remember { mutableStateOf(s.saverSeconds) }
+    var clock by remember { mutableStateOf(s.showClock) }
+    var bright by remember { mutableStateOf(s.brightness) }
+    var name by remember { mutableStateOf(s.showName) }
+    var door by remember { mutableStateOf(s.doorName) }
+    Card("Screensaver") {
+        SliderRow("Start after no one is seen for", saver, 10..300, { saver = it; s.saverSeconds = it }, { "$it s" }, step = 10)
+        ToggleRow("Show clock and date", null, clock) { clock = it; s.showClock = it }
+    }
+    Card("Screen") {
+        SliderRow("Brightness", bright, 10..100, { bright = it; s.brightness = it; core.applyBrightness() }, { "$it%" }, step = 5)
+        ToggleRow("Show name when access is granted", null, name) { name = it; s.showName = it }
+        Field("Door name shown on screen", door, { door = it; s.doorName = it })
+    }
+}
+
+@Composable
+private fun DeviceTab(core: TerminalCore) {
+    val s = core.settings
+    val ctx = LocalContext.current
+    val info = remember { core.device.system(core.engine.licensed, core.engine.version) }
+    var boot by remember { mutableStateOf(s.startAtBoot) }
+    var lockApp by remember { mutableStateOf(s.lockToApp) }
+    var pin by remember { mutableStateOf(s.pin) }
+    var confirm by remember { mutableStateOf(false) }
+    Card("This terminal") {
+        Kv(listOf("Model" to info.model, "Android" to info.android, "App" to info.appVersion, "Face engine" to info.sdkVersion.ifBlank { "?" },
+            "Licence" to if (info.licensed) "Authorized" else "Not licensed", "Address" to info.ip, "Uptime" to info.uptime, "Serial" to info.serial),
+            mapOf("Licence" to if (info.licensed) T.ok else T.bad))
+    }
+    Card("Kiosk") {
+        ToggleRow("Start at boot", "Open the terminal automatically", boot) { boot = it; s.startAtBoot = it; core.applyBoot() }
+        ToggleRow("Lock to this app", "Hide Android navigation", lockApp) { lockApp = it; s.lockToApp = it; core.applyKiosk() }
+        Field("Settings PIN", pin, { v -> val d = v.filter(Char::isDigit).take(8); pin = d; if (d.length >= 4) s.pin = d }, mono = true, password = true, numeric = true)
+        if (pin.length < 4) Txt("Use at least 4 digits. The old PIN stays until then.", size = 12, color = T.warn)
+    }
+    var osMsg by remember { mutableStateOf("") }
+    Card("Android system") {
+        val open: (String) -> Unit = { action -> osMsg = if (core.openSystemSettings(ctx, action)) "" else "That page is not available on this device." }
+        DButton("Open Android settings", { open(android.provider.Settings.ACTION_SETTINGS) }, Modifier.fillMaxWidth(), primary = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DButton("Wi-Fi", { open(android.provider.Settings.ACTION_WIFI_SETTINGS) }, Modifier.weight(1f))
+            DButton("Network", { open(android.provider.Settings.ACTION_WIRELESS_SETTINGS) }, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DButton("Date and time", { open(android.provider.Settings.ACTION_DATE_SETTINGS) }, Modifier.weight(1f))
+            DButton("Display", { open(android.provider.Settings.ACTION_DISPLAY_SETTINGS) }, Modifier.weight(1f))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DButton("Language", { open(android.provider.Settings.ACTION_LOCALE_SETTINGS) }, Modifier.weight(1f))
+            DButton("Sound", { open(android.provider.Settings.ACTION_SOUND_SETTINGS) }, Modifier.weight(1f))
+        }
+        Txt(if (osMsg.isNotEmpty()) osMsg else "The navigation bar comes back while you are in Android settings. It hides again when you return to the terminal.", size = 12, color = if (osMsg.isNotEmpty()) T.warn else T.mute)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        DButton("Restart app", {
+            val i = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            if (i != null) ctx.startActivity(i); Runtime.getRuntime().exit(0)
+        }, Modifier.weight(1f))
+        DButton(if (confirm) "Tap again" else "Reboot device", { if (confirm) core.device.reboot() else confirm = true }, Modifier.weight(1f), danger = true)
+    }
+}

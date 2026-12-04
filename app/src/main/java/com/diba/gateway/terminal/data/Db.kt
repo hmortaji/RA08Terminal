@@ -1,0 +1,154 @@
+package com.diba.gateway.terminal.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONObject
+
+/** Local copy of people, photos, rules and the event log. Everything the door needs works offline from here. */
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 1) {
+    override fun onCreate(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE person(person_id TEXT PRIMARY KEY, name TEXT, status TEXT, valid_from TEXT, valid_to TEXT, rules TEXT)")
+        db.execSQL("CREATE TABLE face(photo_id TEXT PRIMARY KEY, person_id TEXT, version TEXT, uri TEXT, uri_expires TEXT, face_token TEXT, status TEXT, reason TEXT, details TEXT, reported INTEGER DEFAULT 0)")
+        db.execSQL("CREATE INDEX face_token_idx ON face(face_token)")
+        db.execSQL("CREATE TABLE rule(rule_id TEXT PRIMARY KEY, json TEXT)")
+        db.execSQL("CREATE TABLE log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, kind TEXT, title TEXT, detail TEXT, event_id TEXT, payload TEXT, uploaded INTEGER DEFAULT 0)")
+    }
+    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {}
+
+    // ---- people and rules ----
+    @Synchronized fun upsertPerson(a: PersonAccess) {
+        val cv = ContentValues().apply {
+            put("person_id", a.personId); put("name", a.name); put("status", a.status)
+            put("valid_from", a.validFrom); put("valid_to", a.validTo); put("rules", a.ruleIds.joinToString(","))
+        }
+        writableDatabase.insertWithOnConflict("person", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    @Synchronized fun person(id: String): PersonAccess? =
+        readableDatabase.rawQuery("SELECT person_id,name,status,valid_from,valid_to,rules FROM person WHERE person_id=?", arrayOf(id)).use {
+            if (!it.moveToFirst()) null else PersonAccess(
+                it.getString(0), it.getString(1) ?: "", it.getString(2) ?: "active", it.getString(3), it.getString(4),
+                (it.getString(5) ?: "").split(",").filter { s -> s.isNotBlank() })
+        }
+
+    @Synchronized fun upsertRule(r: JSONObject) {
+        writableDatabase.insertWithOnConflict("rule", null,
+            ContentValues().apply { put("rule_id", r.getString("ruleId")); put("json", r.toString()) }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+    @Synchronized fun deleteRule(id: String) { writableDatabase.delete("rule", "rule_id=?", arrayOf(id)) }
+    @Synchronized fun rules(): Map<String, Rule> = HashMap<String, Rule>().also { m ->
+        readableDatabase.rawQuery("SELECT json FROM rule", null).use { c ->
+            while (c.moveToNext()) runCatching { Rules.parseRule(JSONObject(c.getString(0))) }.getOrNull()?.let { m[it.ruleId] = it }
+        }
+    }
+
+    // ---- photos / faces ----
+    @Synchronized fun face(photoId: String): FaceRow? =
+        readableDatabase.rawQuery("SELECT photo_id,person_id,version,uri,face_token,status,reason FROM face WHERE photo_id=?", arrayOf(photoId)).use { if (it.moveToFirst()) faceRow(it) else null }
+
+    private fun faceRow(c: android.database.Cursor) = FaceRow(c.getString(0), c.getString(1) ?: "", c.getString(2) ?: "", c.getString(3) ?: "", c.getString(4), c.getString(5) ?: "pending", c.getString(6))
+
+    /** Stores a photo from the gateway. Returns the old face token if the picture changed and must be removed from the face engine. */
+    @Synchronized fun putPhoto(photoId: String, personId: String, version: String, uri: String, expires: String?): String? {
+        val old = face(photoId)
+        val changed = old == null || old.version != version
+        val cv = ContentValues().apply {
+            put("photo_id", photoId); put("person_id", personId); put("version", version); put("uri", uri); put("uri_expires", expires)
+            if (changed) { put("status", "pending"); putNull("reason"); putNull("face_token"); put("reported", 0) }
+        }
+        if (old == null) writableDatabase.insert("face", null, cv)
+        else writableDatabase.update("face", cv, "photo_id=?", arrayOf(photoId))
+        return if (changed) old?.faceToken else null
+    }
+
+    @Synchronized fun pendingFaces(limit: Int): List<FaceRow> = ArrayList<FaceRow>().also { l ->
+        readableDatabase.rawQuery("SELECT photo_id,person_id,version,uri,face_token,status,reason FROM face WHERE status='pending' LIMIT ?", arrayOf(limit.toString())).use { while (it.moveToNext()) l.add(faceRow(it)) }
+    }
+    @Synchronized fun pendingCount(): Int = scalar("SELECT COUNT(*) FROM face WHERE status='pending'")
+
+    @Synchronized fun setFaceResult(photoId: String, status: String, token: String?, reason: String?, details: String?) {
+        writableDatabase.update("face", ContentValues().apply { put("status", status); put("face_token", token); put("reason", reason); put("details", details); put("reported", 0) }, "photo_id=?", arrayOf(photoId))
+    }
+    /** Marks every photo for download and enrolment again (for example after the face model changed). */
+    @Synchronized fun resetAllFacesToPending() { writableDatabase.execSQL("UPDATE face SET status='pending', face_token=NULL, reason=NULL, reported=0") }
+    @Synchronized fun updateUri(photoId: String, uri: String) { writableDatabase.execSQL("UPDATE face SET uri=? WHERE photo_id=?", arrayOf(uri, photoId)) }
+
+    @Synchronized fun unreportedResults(limit: Int): List<JSONObject> = ArrayList<JSONObject>().also { l ->
+        readableDatabase.rawQuery("SELECT photo_id,person_id,version,status,reason,details FROM face WHERE reported=0 AND status<>'pending' LIMIT ?", arrayOf(limit.toString())).use {
+            while (it.moveToNext()) l.add(JSONObject().put("photoId", it.getString(0)).put("personId", it.getString(1)).put("version", it.getString(2))
+                .put("status", it.getString(3)).apply {
+                    it.getString(4)?.let { r -> put("reason", r) }
+                    it.getString(5)?.let { d -> runCatching { put("details", JSONObject(d)) } }
+                })
+        }
+    }
+    @Synchronized fun markReported(photoIds: List<String>) { photoIds.forEach { writableDatabase.execSQL("UPDATE face SET reported=1 WHERE photo_id=?", arrayOf(it)) } }
+
+    @Synchronized fun tokensForPerson(personId: String): List<Pair<String, String>> = ArrayList<Pair<String, String>>().also { l ->
+        readableDatabase.rawQuery("SELECT photo_id,face_token FROM face WHERE person_id=? AND face_token IS NOT NULL", arrayOf(personId)).use { while (it.moveToNext()) l.add(it.getString(0) to it.getString(1)) }
+    }
+    @Synchronized fun allTokens(): List<String> = ArrayList<String>().also { l ->
+        readableDatabase.rawQuery("SELECT face_token FROM face WHERE face_token IS NOT NULL", null).use { while (it.moveToNext()) l.add(it.getString(0)) }
+    }
+    @Synchronized fun deletePhoto(photoId: String) { writableDatabase.delete("face", "photo_id=?", arrayOf(photoId)) }
+    @Synchronized fun photosForPerson(personId: String): List<String> = ArrayList<String>().also { l ->
+        readableDatabase.rawQuery("SELECT photo_id FROM face WHERE person_id=?", arrayOf(personId)).use { while (it.moveToNext()) l.add(it.getString(0)) }
+    }
+    @Synchronized fun deletePerson(personId: String) { writableDatabase.delete("person", "person_id=?", arrayOf(personId)) }
+    @Synchronized fun clearPeople() { writableDatabase.execSQL("DELETE FROM person"); writableDatabase.execSQL("DELETE FROM face"); writableDatabase.execSQL("DELETE FROM rule") }
+
+    /** Person for a face token seen by the camera. */
+    @Synchronized fun personByToken(token: String): PersonAccess? {
+        val pid = readableDatabase.rawQuery("SELECT person_id FROM face WHERE face_token=? LIMIT 1", arrayOf(token)).use { if (it.moveToFirst()) it.getString(0) else null } ?: return null
+        return person(pid)
+    }
+
+    // ---- counts and lists for the Users tab ----
+    @Synchronized fun enrolledCount(): Int = scalar("SELECT COUNT(DISTINCT person_id) FROM face WHERE status='enrolled'")
+    @Synchronized fun problemCount(): Int = scalar("SELECT COUNT(DISTINCT person_id) FROM face WHERE status IN ('rejected','download_failed','error')")
+
+    @Synchronized fun people(query: String): List<PersonRow> = ArrayList<PersonRow>().also { l ->
+        val q = "%${query.trim()}%"
+        readableDatabase.rawQuery(
+            "SELECT p.person_id,p.name,p.status," +
+            " (SELECT CASE WHEN SUM(f.status='enrolled')>0 THEN 'enrolled' WHEN SUM(f.status IN('rejected','error','download_failed'))>0 THEN 'rejected' WHEN COUNT(f.photo_id)=0 THEN 'nophoto' ELSE 'pending' END FROM face f WHERE f.person_id=p.person_id)," +
+            " (SELECT f.reason FROM face f WHERE f.person_id=p.person_id AND f.reason IS NOT NULL LIMIT 1)" +
+            " FROM person p WHERE p.name LIKE ? ORDER BY p.name COLLATE NOCASE LIMIT 200", arrayOf(q)).use {
+            while (it.moveToNext()) {
+                val st = it.getString(3) ?: "nophoto"; val reason = it.getString(4) ?: ""
+                val detail = when (st) { "rejected" -> reasonText(reason); "pending" -> "Downloading photo"; "nophoto" -> "No photo yet"; else -> if (it.getString(2).equals("active", true)) "Active" else "Not active" }
+                l.add(PersonRow(it.getString(0), it.getString(1) ?: "", detail, st, reason))
+            }
+        }
+    }
+
+    private fun reasonText(r: String) = when (r) {
+        "no_face" -> "No face in the photo"; "blur" -> "Photo too blurred"; "brightness" -> "Photo too dark or bright"
+        "pose" -> "Face turned away"; "small_face" -> "Face too small"; "multiple_faces" -> "More than one face"
+        "occlusion" -> "Face covered"; "http_404", "http_403" -> "Photo not available"; else -> "Could not enrol"
+    }
+
+    // ---- log ----
+    @Synchronized fun addLog(kind: String, title: String, detail: String, eventId: String? = null, payload: String? = null): Long =
+        writableDatabase.insert("log", null, ContentValues().apply {
+            put("ts", System.currentTimeMillis()); put("kind", kind); put("title", title); put("detail", detail)
+            put("event_id", eventId); put("payload", payload); put("uploaded", if (eventId == null) 1 else 0)
+        })
+
+    @Synchronized fun logs(filter: String, limit: Int = 100): List<LogRow> = ArrayList<LogRow>().also { l ->
+        val where = if (filter == "all") "" else "WHERE kind=?"
+        readableDatabase.rawQuery("SELECT id,ts,kind,title,detail FROM log $where ORDER BY id DESC LIMIT $limit", if (filter == "all") null else arrayOf(filter)).use {
+            while (it.moveToNext()) l.add(LogRow(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3) ?: "", it.getString(4) ?: ""))
+        }
+    }
+    @Synchronized fun pendingEvents(limit: Int): List<Pair<String, String>> = ArrayList<Pair<String, String>>().also { l ->
+        readableDatabase.rawQuery("SELECT event_id,payload FROM log WHERE uploaded=0 AND payload IS NOT NULL ORDER BY id LIMIT ?", arrayOf(limit.toString())).use { while (it.moveToNext()) l.add(it.getString(0) to it.getString(1)) }
+    }
+    @Synchronized fun eventsWaiting(): Int = scalar("SELECT COUNT(*) FROM log WHERE uploaded=0 AND payload IS NOT NULL")
+    @Synchronized fun markUploadedByEventIds(ids: Set<String>) { ids.forEach { writableDatabase.execSQL("UPDATE log SET uploaded=1 WHERE event_id=?", arrayOf(it)) } }
+    @Synchronized fun trimLogs() { writableDatabase.execSQL("DELETE FROM log WHERE uploaded=1 AND id NOT IN (SELECT id FROM log ORDER BY id DESC LIMIT 2000)") }
+
+    private fun scalar(sql: String): Int = readableDatabase.rawQuery(sql, null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+}

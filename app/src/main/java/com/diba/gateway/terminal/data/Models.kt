@@ -1,0 +1,34 @@
+package com.diba.gateway.terminal.data
+
+enum class Screen { LOADING, SAVER, SCAN, SETTINGS }
+enum class LinkState { NOT_SET_UP, ONLINE, RECONNECTING, OFFLINE }
+enum class StepState { WAITING, RUNNING, DONE, SKIPPED, FAILED }
+
+data class BootStep(val label: String, val state: StepState = StepState.WAITING, val value: String = "")
+
+/** What the result card on the scanning screen shows. */
+sealed class ScanUi {
+    object Idle : ScanUi()
+    data class Granted(val name: String, val score: Int, val seconds: Int, val at: Long, val showName: Boolean) : ScanUi()
+    data class Denied(val title: String, val detail: String, val warning: Boolean, val at: Long) : ScanUi()
+}
+
+data class PersonRow(val personId: String, val name: String, val detail: String, val status: String, val reason: String)
+data class LogRow(val id: Long, val ts: Long, val kind: String, val title: String, val detail: String)
+
+data class Rule(
+    val ruleId: String,
+    val days: Set<java.time.DayOfWeek>,
+    val from: java.time.LocalTime,
+    val to: java.time.LocalTime,
+    val timezone: String
+)
+
+data class PersonAccess(val personId: String, val name: String, val status: String, val validFrom: String?, val validTo: String?, val ruleIds: List<String>)
+
+data class FaceRow(val photoId: String, val personId: String, val version: String, val uri: String, val faceToken: String?, val status: String, val reason: String?)
+
+data class SystemInfo(
+    val model: String, val android: String, val appVersion: String, val sdkVersion: String,
+    val licensed: Boolean, val ip: String, val uptime: String, val serial: String
+)
