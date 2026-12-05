@@ -54,9 +54,11 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 1) {
     @Synchronized fun putPhoto(photoId: String, personId: String, version: String, uri: String, expires: String?): String? {
         val old = face(photoId)
         val changed = old == null || old.version != version
+        // a download that failed gets another try when the gateway sends a fresh link (for example a renewed SAS token)
+        val retry = !changed && old?.status == "download_failed" && old.uri != uri
         val cv = ContentValues().apply {
             put("photo_id", photoId); put("person_id", personId); put("version", version); put("uri", uri); put("uri_expires", expires)
-            if (changed) { put("status", "pending"); putNull("reason"); putNull("face_token"); put("reported", 0) }
+            if (changed || retry) { put("status", "pending"); putNull("reason"); putNull("face_token"); put("reported", 0) }
         }
         if (old == null) writableDatabase.insert("face", null, cv)
         else writableDatabase.update("face", cv, "photo_id=?", arrayOf(photoId))

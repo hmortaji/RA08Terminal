@@ -33,6 +33,8 @@ object GatewayUsers {
         keys.firstNotNullOfOrNull { k -> if (has(k) && !isNull(k)) optString(k).trim().takeIf { it.isNotEmpty() } else null }
 
     private fun user(o: JSONObject): User? {
+        // a deleted user is left out, so the sync removes them from the terminal
+        if (o.optBoolean("deleted", false) || o.optBoolean("isDeleted", false)) return null
         val id = o.str("personId", "userId", "id", "uid", "employeeId", "code") ?: return null
         val name = o.str("name", "fullName", "displayName")
             ?: listOfNotNull(o.str("firstName"), o.str("lastName")).joinToString(" ").ifBlank { id }
@@ -47,13 +49,14 @@ object GatewayUsers {
 
     private fun photos(o: JSONObject, personId: String): List<Photo> {
         val out = ArrayList<Photo>()
-        (o.optJSONArray("photos") ?: o.optJSONArray("images") ?: o.optJSONArray("faces"))?.let { a ->
+        // the diba gateway sends userPhotos: [{ blobId, blobUri (with SAS token), isDeleted, ... }]
+        (o.optJSONArray("userPhotos") ?: o.optJSONArray("photos") ?: o.optJSONArray("images") ?: o.optJSONArray("faces"))?.let { a ->
             for (i in 0 until a.length()) {
                 val p = a.opt(i)
                 when (p) {
                     is String -> if (p.isNotBlank()) out.add(photo(personId, p, null, null, out.size))
-                    is JSONObject -> p.str("uri", "url", "photoUrl", "imageUrl", "blobUri")?.let { u ->
-                        out.add(photo(personId, u, p.str("photoId", "id"), p.str("version", "etag", "hash"), out.size))
+                    is JSONObject -> if (!p.optBoolean("isDeleted", false)) p.str("blobUri", "uri", "url", "photoUrl", "imageUrl")?.let { u ->
+                        out.add(photo(personId, u, p.str("blobId", "photoId", "id"), p.str("version", "etag", "hash"), out.size))
                     }
                 }
             }

@@ -24,5 +24,20 @@ class GatewayUsersTest {
 
     @Test fun skipsEntriesWithoutId() = assertEquals(1, GatewayUsers.parse("""[{"name":"x"},{"id":"y"}]""").size)
 
+    // shape returned by diba-dev /api/gateway/edge/users (values made up)
+    @Test fun dibaUserPhotos() {
+        val u = GatewayUsers.parse("""{"gatewayId":100010,"totalCount":3,"users":[
+            {"id":"u1","userId":"u1","firstName":"Jane","lastName":"Doe","isActive":true,"deleted":false,"encodingBlobUrl":null,
+             "userPhotos":[{"blobId":"b1","blobUri":"https://acct.blob.core.windows.net/user-photos/b1.jpg?sv=1&sig=x","isDeleted":false},
+                           {"blobId":"b0","blobUri":"https://acct.blob.core.windows.net/user-photos/b0.jpg?sig=y","isDeleted":true}]},
+            {"id":"u2","userId":"u2","firstName":"Old","lastName":"User","isActive":true,"deleted":true,"userPhotos":[]},
+            {"id":"u3","userId":"u3","firstName":"Sam","lastName":"Lee","isActive":false,"deleted":false,"userPhotos":[]}]}""")
+        assertEquals(listOf("u1", "u3"), u.map { it.personId })
+        assertEquals("Jane Doe", u[0].name)
+        assertEquals(listOf(GatewayUsers.Photo("b1", "https://acct.blob.core.windows.net/user-photos/b1.jpg?sv=1&sig=x",
+            "https://acct.blob.core.windows.net/user-photos/b1.jpg")), u[0].photos)
+        assertEquals("suspended", u[1].status)
+    }
+
     @Test(expected = IllegalStateException::class) fun unknownShapeFails() { GatewayUsers.parse("""{"message":"ok"}""") }
 }
