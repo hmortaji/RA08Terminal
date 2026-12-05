@@ -44,11 +44,25 @@ class GatewayApi(private val settings: Settings, private val device: DeviceInfo)
 
     private fun json(text: String) = if (text.isBlank()) JSONObject() else JSONObject(text)
 
-    /** Same call DibaIoTApp makes. Stores the secret key it returns. */
-    fun fetchConfiguration() {
+    /**
+     * Same call DibaIoTApp makes. Stores the secret key it returns, then reads the gateway's api_endpoint
+     * (GET /api/gateway/edge/configuration) and makes it the server for every later call.
+     * Returns the new server when it changed, else null.
+     */
+    fun fetchConfiguration(): String? {
         val r = json(call("GET", "${settings.serverUrl}/api/gateway/edge/acu/configuration?${ids()}", auth = false))
         r.optString("secretKey").takeIf { it.isNotBlank() }?.let { settings.secretKey = it }
+
+        // best effort: a gateway without this endpoint keeps the server as it is
+        val edge = runCatching { json(call("GET", "${settings.serverUrl}/api/gateway/edge/configuration?gatewayId=${q(settings.gatewayId)}", auth = false)) }
+            .getOrNull() ?: return null
+        val endpoint = Endpoint.normalise(edge.optString("api_endpoint")) ?: return null
+        settings.gatewayApiEndpoint = endpoint
+        if (endpoint == settings.serverUrl) return null
+        settings.serverUrl = endpoint
+        return endpoint
     }
+
 
     fun heartbeat(extra: JSONObject): JSONObject =
         json(call("POST", "${settings.serverUrl}$base/heartbeat", extra.put("gatewayId", settings.gatewayId).put("deviceSerial", device.serial)))

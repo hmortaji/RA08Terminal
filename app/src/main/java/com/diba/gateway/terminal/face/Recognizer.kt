@@ -1,5 +1,10 @@
 package com.diba.gateway.terminal.face
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.graphics.Rect
+import android.graphics.YuvImage
 import android.util.Log
 import com.diba.gateway.terminal.data.Settings
 import mcv.facepass.types.FacePassImage
@@ -7,6 +12,7 @@ import mcv.facepass.types.FacePassImageType
 import mcv.facepass.types.FacePassLivenessErrorCode
 import mcv.facepass.types.FacePassRecognitionState
 import mcv.facepass.types.FacePassTrackOptions
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
@@ -32,6 +38,11 @@ class Recognizer(private val engine: FaceEngine, private val settings: Settings,
     private val timer = Executors.newSingleThreadScheduledExecutor()
     private var feedThread: Thread? = null
     private var matchThread: Thread? = null
+
+    // last frame that had a face in it, kept for the log snapshot
+    private val snapLock = Any()
+    private var snap: ByteArray? = null
+    private var snapW = 0; private var snapH = 0; private var snapRotation = 0; private var snapAt = 0L
 
     fun start() {
         if (running) return
@@ -60,9 +71,11 @@ class Recognizer(private val engine: FaceEngine, private val settings: Settings,
                 val buf = frame ?: run { frameBusy = false; null } ?: continue
                 val h = engine.handler
                 if (h == null || !enabled) { frameBusy = false; continue }
-                val det = h.feedFrame(FacePassImage(buf, frameW, frameH, rotation(), FacePassImageType.NV21))
-                frameBusy = false
+                val rot = rotation()
+                val det = h.feedFrame(FacePassImage(buf, frameW, frameH, rot, FacePassImageType.NV21))
                 val count = det?.faceList?.size ?: 0
+                if (count > 0) keepSnapshot(buf, frameW, frameH, rot)
+                frameBusy = false
                 listener.onFaces(count)
                 if (det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > 500) {
                     val opts = arrayOfNulls<FacePassTrackOptions>(det.images.size)
@@ -79,6 +92,41 @@ class Recognizer(private val engine: FaceEngine, private val settings: Settings,
             }
         }
     }
+
+    private fun keepSnapshot(buf: ByteArray, w: Int, h: Int, rot: Int) = synchronized(snapLock) {
+        var s = snap
+        if (s == null || s.size != buf.size) { s = ByteArray(buf.size); snap = s }
+        System.arraycopy(buf, 0, s, 0, buf.size)
+        snapW = w; snapH = h; snapRotation = rot; snapAt = System.currentTimeMillis()
+    }
+
+    /**
+     * JPEG of the last camera frame that had a face, turned upright and at most [maxPx] on the long side.
+     * Null when no face was seen in the last [maxAgeMs].
+     */
+    fun snapshotJpeg(maxPx: Int = 640, maxAgeMs: Long = 4000): ByteArray? {
+        val (nv21, w, h, rot) = synchronized(snapLock) {
+            val s = snap ?: return null
+            if (System.currentTimeMillis() - snapAt > maxAgeMs) return null
+            Quad(s.copyOf(), snapW, snapH, snapRotation)
+        }
+        return runCatching {
+            val raw = ByteArrayOutputStream().also { YuvImage(nv21, android.graphics.ImageFormat.NV21, w, h, null).compressToJpeg(Rect(0, 0, w, h), 90, it) }.toByteArray()
+            // decode at roughly the target size so a 1280x720 frame does not need a full-size bitmap
+            var sample = 1
+            while (maxOf(w, h) / (sample * 2) >= maxPx) sample *= 2
+            val src = BitmapFactory.decodeByteArray(raw, 0, raw.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+            val k = minOf(1f, maxPx.toFloat() / maxOf(src.width, src.height))
+            val m = Matrix().apply { postScale(k, k); postRotate(rot.toFloat()) }
+            val upright = Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+            if (upright !== src) src.recycle()
+            val out = ByteArrayOutputStream().also { upright.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+            upright.recycle()
+            out
+        }.onFailure { Log.w("Recognizer", "snapshot: $it") }.getOrNull()
+    }
+
+    private data class Quad(val a: ByteArray, val w: Int, val h: Int, val r: Int)
 
     private fun matchLoop() {
         while (running) {

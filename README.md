@@ -10,7 +10,7 @@ To open settings, tap the gear at the top right of the scanning screen and enter
 ## First setup on a terminal
 1. Install the APK (see below) and open the app. Allow the camera when asked.
 2. Tap the gear, enter the PIN, open Connection.
-3. Enter the Gateway ID. If the gateway knows this terminal by another serial, enter it in Device serial (leave it empty to use the board serial). Tap Test connection.
+3. Enter the Gateway ID. If the gateway knows this terminal by another serial, enter it in Device serial (leave it empty to use the board serial). Tap Test connection. Each time the app starts it fetches the gateway configuration and switches to the server the gateway reports as `api_endpoint`; "Use default server" goes back to that server.
 
 ## Build
 Use the Java 21 that Gradle already downloaded, because Android Studio's bundled Java is too new for Gradle 8.7.
@@ -34,4 +34,5 @@ The whole UI scales to the short side of the screen, so it looks the same on the
 - The debug build has a hook for previewing result cards: `adb shell am broadcast -a com.diba.gateway.terminal.DEBUG_SCAN --es state ok|bad|hours|live -n com.diba.gateway.terminal/.DebugReceiver`. It never opens the door.
 - Settings, Device, Android system opens the Android settings app (all settings, Wi-Fi, network, date and time, display, language, sound). The navigation bar comes back while you are there and hides again when you return.
 - Exit button, tamper and Wiegand output are saved as settings but not wired, until the manufacturer gives the pin map.
+- User photos (a small copy for the screens) and a face snapshot for each access event are kept in the app's files folder. Log entries and their snapshots are deleted after the number of days set under Logs, Keep logs (30 by default), whether or not they were uploaded.
 - The signing key `app/terminal.jks` is a test key. Make a proper one before shipping.

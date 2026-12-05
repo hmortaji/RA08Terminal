@@ -117,8 +117,9 @@ section h2{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var
 
 /* screensaver */
 #v-saver{background:#050a0d;align-items:center;justify-content:center;cursor:pointer}
-.drift{position:absolute;display:grid;justify-items:center;gap:6px;animation:drift 38s ease-in-out infinite alternate}
-@keyframes drift{0%{transform:translate(-26px,-34px)}50%{transform:translate(22px,18px)}100%{transform:translate(-8px,46px)}}
+/* the logo and clock jump to a new random place every 5 s, fading out and back in */
+.drift{position:absolute;left:0;top:0;display:grid;justify-items:center;gap:6px;opacity:0;transition:opacity .4s ease}
+.drift.on{opacity:1}
 .clock{font-size:92px;font-weight:300;letter-spacing:-.03em;line-height:1;color:#dcebef}
 .date{color:var(--d-mute);font-size:15px;letter-spacing:.04em}
 .door{margin-top:22px;display:flex;align-items:center;gap:10px;color:var(--d-mute);font-size:14px}
@@ -283,6 +284,17 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
 .tag.ok{background:rgba(79,214,164,.15);color:var(--d-ok)}.tag.bad{background:rgba(240,112,95,.15);color:var(--d-bad)}.tag.warn{background:rgba(243,182,78,.15);color:var(--d-warn)}
 .lg{display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--d-line);font-size:13px}
 .lg:first-child{border-top:0}.lg time{font-family:var(--f-mono);font-size:12px;color:var(--d-mute)}
+.lg time small{display:block;font-size:10.5px}
+/* photos: drawn placeholders stand in for the stored user photo and the door camera snapshot */
+.av.ph,.badge.ph,.snap{overflow:hidden;padding:0;background:#24444f}
+.av.ph svg,.badge.ph svg,.snap svg{width:100%;height:100%;display:block}
+.result.ok .badge.ph{background:#24444f;box-shadow:0 0 0 2px var(--d-ok)}
+.lg.has{grid-template-columns:54px 36px 1fr auto;cursor:pointer}
+.snap{width:36px;height:36px;border-radius:8px;background:#1b2a30}
+.lg .big{grid-column:1/-1;justify-self:center;width:100%;max-width:270px;display:none;border-radius:12px;overflow:hidden;background:#1b2a30;aspect-ratio:9/12;max-height:360px}
+.lg .big svg{width:100%;height:100%;display:block}
+.lg.open .big{display:block}
+.hint{font-size:12px;color:var(--d-mute);margin:0}
 .lg b{font-weight:600}.lg small{display:block;color:var(--d-mute);font-size:11.5px}
 .filters{display:flex;gap:6px;flex-wrap:wrap}
 .note{font-size:12px;color:var(--d-warn);background:rgba(243,182,78,.1);border-radius:10px;padding:8px 10px}
@@ -298,6 +310,10 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
 .key:active{background:var(--d-line)}.key.t{background:transparent;font-size:14px;color:var(--d-mute)}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.001s!important;animation-iteration-count:1!important}}
 </style>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="face" viewBox="0 0 40 40"><circle cx="20" cy="16" r="8" style="fill:var(--sk,#c99a7a)"/><path d="M12 14c0-6 4-9 8-9s8 3 8 9c-2-3-5-4-8-4s-6 1-8 4z" style="fill:var(--hr,#3a2a20)"/><path d="M5 40c1-8 7-13 15-13s14 5 15 13z" style="fill:var(--cl,#5a7d8a)"/></symbol>
+  <symbol id="cam" viewBox="0 0 30 40"><rect width="30" height="40" fill="#1b2a30"/><rect y="28" width="30" height="12" fill="#22343b"/><circle cx="15" cy="15" r="6.5" style="fill:var(--sk,#c99a7a)"/><path d="M8.5 13.5c0-5 3-7.5 6.5-7.5s6.5 2.5 6.5 7.5c-1.6-2.4-4-3.3-6.5-3.3s-4.9.9-6.5 3.3z" style="fill:var(--hr,#3a2a20)"/><path d="M3 40c.8-7 5.6-11 12-11s11.2 4 12 11z" style="fill:var(--cl,#5a7d8a)"/></symbol>
+</svg>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="dl" viewBox="0 0 36 47"><path fill="#009FE3" d="M21.32,25.44L4.26001,46.52H17.23C18.55,46.52 19.8,45.92 20.63,44.9L28.86,34.73L21.32,25.44Z"/>
 <path fill="var(--lp,#5C2483)" d="M34.9599,22.26L23.4799,8.07001C23.2599,7.79001 22.9199,7.63 22.5699,7.63H18.03L21.1199,11.45H16.7C16.35,11.45 16.0099,11.29 15.7899,11.02L13.3999,8.06C13.1799,7.79 12.8499,7.63 12.4899,7.63H8.06995L15.6199,16.96L29.4299,34.03L34.9599,27.21C36.1299,25.76 36.1299,23.7 34.9599,22.26Z"/>
@@ -452,7 +468,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
             <div class="hub on" id="hub">
               <button class="hubbtn wide" data-open="conn"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M2 9a14.5 14.5 0 0 1 20 0"/><circle cx="12" cy="19.5" r=".6" fill="currentColor"/></svg></span><span class="ht"><b>Connection</b><small class="mono">gateway-001</small></span><span class="conn online" data-conn></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="users"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.400-5.500 6.500-5.500s5.700 1.900 6.500 5.500"/><path d="M16 4.600a3.400 3.400 0 0 1 0 6.800M18.500 14.800c1.600.8 2.600 2.600 3 5.200"/></svg></span><span class="ht"><b>Users</b><small>412 faces &middot; 3 need a photo</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-              <button class="hubbtn" data-open="logs"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span><span class="ht"><b>Logs</b><small>Last: Jane Doe &middot; 08:15</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+              <button class="hubbtn" data-open="logs"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span><span class="ht"><b>Logs</b><small>Last: Jane Doe &middot; 08:15 &middot; kept 30 days</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="door"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><circle cx="14.500" cy="12" r=".8" fill="currentColor"/></svg></span><span class="ht"><b>Door</b><small>Relay open for 3 s</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="recog"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M9 9.500v.5M15 9.500v.5M9.500 15a3.500 3.500 0 0 0 5 0"/></svg></span><span class="ht"><b>Recognition</b><small>Strictness 65 &middot; live check on</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="disp"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><span class="ht"><b>Display</b><small>Screensaver after 60 s</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
@@ -461,9 +477,11 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
 
             <div class="setbody" data-body="conn">
               <div class="card"><h4>Gateway</h4>
-                <div class="field"><label for="gw-id">Gateway ID</label><input class="inp mono" id="gw-id" value="gateway-001"></div>
+                <div class="field"><label for="gw-id">Gateway ID</label><input class="inp mono" id="gw-id" value="100010"></div>
                 <div class="field"><label for="gw-url">Server</label><input class="inp mono" id="gw-url" value="https://diba-dev.azurewebsites.net"></div>
-                <div class="field"><label for="gw-ser">Device serial</label><input class="inp mono" id="gw-ser" value="RA08-7F3A21C9" readonly></div>
+                <p class="hint">Set by the gateway on start (<span class="mono">api_endpoint</span>). Users are fetched from <span class="mono">…/api/gateway/edge/users</span></p>
+                <div class="field"><label for="gw-ser">Device serial</label><input class="inp mono" id="gw-ser" value="70435fec41742283" placeholder="RA08-7F3A21C9"></div>
+                <p class="hint">Sent as <span class="mono">x-device-serial</span>. Leave empty to use this terminal's own serial, <span class="mono">RA08-7F3A21C9</span>.</p>
                 <div style="display:flex;gap:8px"><button class="dbtn pri" style="flex:1">Test connection</button><button class="dbtn" style="flex:1">Save</button></div>
               </div>
               <div class="card"><h4>Status</h4>
@@ -477,9 +495,9 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
               <div class="two"><div class="stat"><b>412</b><span>Enrolled faces</span></div><div class="stat"><b style="color:var(--d-warn)">3</b><span>Need a new photo</span></div></div>
               <input class="inp" placeholder="Search by name" aria-label="Search users">
               <div class="card"><div class="list">
-                <div class="item"><span class="av" style="background:#7fd6e8">JD</span><div><b>Jane Doe</b><small>Always &middot; Office hours</small></div><span class="tag ok">Enrolled</span></div>
-                <div class="item"><span class="av" style="background:#9be3c0">OA</span><div><b>Omar Al Naqbi</b><small>Always &middot; 24 hours</small></div><span class="tag ok">Enrolled</span></div>
-                <div class="item"><span class="av" style="background:#f3cf8e">MK</span><div><b>Maria Kovac</b><small>Photo too blurred</small></div><span class="tag bad">Rejected</span></div>
+                <div class="item"><span class="av ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#e2b48f;--hr:#4a2e1f;--cl:#6c8fd0"/></svg></span><div><b>Jane Doe</b><small>Always &middot; Office hours</small></div><span class="tag ok">Enrolled</span></div>
+                <div class="item"><span class="av ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#b98260;--hr:#1d1712;--cl:#e8e8e8"/></svg></span><div><b>Omar Al Naqbi</b><small>Always &middot; 24 hours</small></div><span class="tag ok">Enrolled</span></div>
+                <div class="item"><span class="av ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#efc9a8;--hr:#b0712f;--cl:#8a5c9e"/></svg></span><div><b>Maria Kovac</b><small>Photo too blurred</small></div><span class="tag bad">Rejected</span></div>
                 <div class="item"><span class="av" style="background:#c6b4f0">TS</span><div><b>Tariq Sheikh</b><small>Downloading photo</small></div><span class="tag warn">Pending</span></div>
                 <div class="item"><span class="av" style="background:#f0a9a0">LN</span><div><b>Lena Novak</b><small>Face turned away</small></div><span class="tag bad">Rejected</span></div>
               </div></div>
@@ -494,14 +512,24 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
                 <button class="pill" data-f="sys" aria-pressed="false" style="background:var(--d-panel);color:var(--d-fg)">System</button>
               </div>
               <div class="card"><div id="lglist">
-                <div class="lg" data-t="ok"><time>08:15</time><div><b>Jane Doe</b><small>Door opened &middot; score 82</small></div><span class="tag ok">Granted</span></div>
-                <div class="lg" data-t="bad"><time>08:11</time><div><b>Unknown face</b><small>No match &middot; score 41</small></div><span class="tag bad">Denied</span></div>
-                <div class="lg" data-t="ok"><time>08:03</time><div><b>Omar Al Naqbi</b><small>Door opened &middot; score 91</small></div><span class="tag ok">Granted</span></div>
-                <div class="lg" data-t="sys"><time>07:58</time><div><b>Sync finished</b><small>2 people changed</small></div><span class="tag">System</span></div>
-                <div class="lg" data-t="bad"><time>07:41</time><div><b>Maria Kovac</b><small>Outside allowed hours</small></div><span class="tag bad">Denied</span></div>
-                <div class="lg" data-t="sys"><time>07:30</time><div><b>Remote command</b><small>Open door by admin</small></div><span class="tag">System</span></div>
+                <div class="lg has" data-t="ok"><time>08:15<small>5 Dec</small></time><span class="snap"><svg viewBox="0 0 30 40" preserveAspectRatio="xMidYMid slice"><use href="#cam" style="--sk:#e2b48f;--hr:#4a2e1f;--cl:#6c8fd0"/></svg></span><div><b>Jane Doe</b><small>Door opened &middot; score 82 &middot; tap for snapshot</small></div><span class="tag ok">Granted</span><div class="big"><svg viewBox="0 0 30 40" preserveAspectRatio="xMidYMid slice"><use href="#cam" style="--sk:#e2b48f;--hr:#4a2e1f;--cl:#6c8fd0"/></svg></div></div>
+                <div class="lg has" data-t="bad"><time>08:11<small>5 Dec</small></time><span class="snap"><svg viewBox="0 0 30 40" preserveAspectRatio="xMidYMid slice"><use href="#cam" style="--sk:#a7795c;--hr:#2a2420;--cl:#4c5a4a"/></svg></span><div><b>Unknown face</b><small>No match &middot; score 41</small></div><span class="tag bad">Denied</span><div class="big"><svg viewBox="0 0 30 40" preserveAspectRatio="xMidYMid slice"><use href="#cam" style="--sk:#a7795c;--hr:#2a2420;--cl:#4c5a4a"/></svg></div></div>
+                <div class="lg has" data-t="ok"><time>08:03<small>5 Dec</small></time><span class="snap"><svg viewBox="0 0 30 40" preserveAspectRatio="xMidYMid slice"><use href="#cam" style="--sk:#b98260;--hr:#1d1712;--cl:#e8e8e8"/></svg></span><div><b>Omar Al Naqbi</b><small>Door opened &middot; score 91</small></div><span class="tag ok">Granted</span><div class="big"><svg viewBox="0 0 30 40" preserveAspectRatio="xMidYMid slice"><use href="#cam" style="--sk:#b98260;--hr:#1d1712;--cl:#e8e8e8"/></svg></div></div>
+                <div class="lg" data-t="sys"><time>07:58<small>5 Dec</small></time><div><b>Sync finished</b><small>2 people changed</small></div><span class="tag">System</span></div>
+                <div class="lg has" data-t="bad"><time>07:41<small>5 Dec</small></time><span class="snap"><svg viewBox="0 0 30 40" preserveAspectRatio="xMidYMid slice"><use href="#cam" style="--sk:#efc9a8;--hr:#b0712f;--cl:#8a5c9e"/></svg></span><div><b>Maria Kovac</b><small>Outside allowed hours</small></div><span class="tag bad">Denied</span><div class="big"><svg viewBox="0 0 30 40" preserveAspectRatio="xMidYMid slice"><use href="#cam" style="--sk:#efc9a8;--hr:#b0712f;--cl:#8a5c9e"/></svg></div></div>
+                <div class="lg" data-t="sys"><time>07:30<small>5 Dec</small></time><div><b>Remote command</b><small>Open door by admin</small></div><span class="tag">System</span></div>
               </div></div>
               <div class="trow"><span style="color:var(--d-mute);font-size:12.5px">0 events waiting to upload</span><button class="dbtn sm">Upload now</button></div>
+              <div class="card"><h4>Keep logs</h4>
+                <p class="hint">Entries and their face snapshots older than this are deleted from the terminal, even if they were not uploaded.</p>
+                <div class="filters" id="keepf">
+                  <button class="pill" aria-pressed="false" style="background:var(--d-panel);color:var(--d-fg)">7 days</button>
+                  <button class="pill" aria-pressed="true" style="background:var(--d-brand);color:#04232d">30 days</button>
+                  <button class="pill" aria-pressed="false" style="background:var(--d-panel);color:var(--d-fg)">90 days</button>
+                  <button class="pill" aria-pressed="false" style="background:var(--d-panel);color:var(--d-fg)">180 days</button>
+                  <button class="pill" aria-pressed="false" style="background:var(--d-panel);color:var(--d-fg)">1 year</button>
+                </div>
+              </div>
             </div>
 
             <div class="setbody" data-body="door">
@@ -594,7 +622,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   var current='loading', timers=[];
   var caps={
     loading:'Shown at power on. Each check ticks off as it completes. A slow gateway does not hold up the door.',
-    saver:'Near-black to protect the panel. The Diba logo and clock slowly drift. The gateway link stays visible top left. Any touch or a face wakes the terminal.',
+    saver:'Near-black to protect the panel. The Diba logo and clock move to a new random place every 5 seconds. The gateway link stays visible top left. Any touch or a face wakes the terminal.',
     scan:'Live camera with an oval guide. The gateway link pill is always in the top bar. The card at the bottom is the decision. The gear is hidden on the real device.',
     settings:'Hub and spoke. The hub shows a large button per section with its current state. Each button opens its own page with a back arrow to the hub.'
   };
@@ -679,6 +707,18 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   tick();setInterval(tick,15000);
   views.saver.onclick=function(){go('scan')};
 
+  /* screensaver: move the logo and clock to a random spot every 5 seconds, clear of the status row and the hint */
+  (function(){
+    var box=$('#v-saver .drift'),v=views.saver,TOP=56,BOTTOM=72;
+    function place(){
+      var fx=Math.max(0,v.clientWidth-box.offsetWidth),fy=Math.max(0,v.clientHeight-TOP-BOTTOM-box.offsetHeight);
+      box.style.left=Math.round(Math.random()*fx)+'px';box.style.top=Math.round(TOP+Math.random()*fy)+'px';
+    }
+    function move(){box.classList.remove('on');setTimeout(function(){place();box.classList.add('on')},400)}
+    place();box.classList.add('on');setInterval(move,5000);
+    new MutationObserver(function(){if(v.offsetWidth){place()}}).observe(v,{attributes:true,attributeFilter:['class','style']});
+  })();
+
   /* face mesh illustration */
   (function(){
     var NS='http://www.w3.org/2000/svg', svg=$('#mesh'), groups=[], cx=180, cy=225, rx=76, ry=98;
@@ -712,7 +752,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     clearTimers();
     var o=$('#oval'), r=$('#result'), html='', oc='', rc='idle';
     if(s==='idle'){oc='';rc='idle';html='<div class="row"><span class="badge pulse">'+icons.idle+'</span><div><h3>Looking for a face</h3><p>Stand about an arm\'s length away</p></div></div>'}
-    if(s==='ok'){oc='ok';rc='ok';html='<div class="row"><span class="badge">'+icons.ok+'</span><div><h3>Welcome, Jane Doe</h3><p>Main entrance &middot; <span class="mono">08:15</span></p></div></div><div class="chips"><span class="chip ok">Door open</span><span class="chip mono">match 82</span></div><div class="count run"><i></i></div>'}
+    if(s==='ok'){oc='ok';rc='ok';html='<div class="row"><span class="badge ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#e2b48f;--hr:#4a2e1f;--cl:#6c8fd0"/></svg></span><div><h3>Welcome, Jane Doe</h3><p>Main entrance &middot; <span class="mono">08:15</span></p></div></div><div class="chips"><span class="chip ok">Door open</span><span class="chip mono">match 82</span></div><div class="count run"><i></i></div>'}
     if(s==='bad'){oc='bad';rc='bad';html='<div class="row"><span class="badge">'+icons.bad+'</span><div><h3>Not recognised</h3><p>Ask reception to add or update your photo</p></div></div>'}
     if(s==='hours'){oc='warn';rc='warn';html='<div class="row"><span class="badge">'+icons.warn+'</span><div><h3>Outside your hours</h3><p>Maria Kovac &middot; access is allowed 07:00 to 19:00</p></div></div>'}
     if(s==='live'){oc='warn';rc='warn';html='<div class="row"><span class="badge">'+icons.warn+'</span><div><h3>Look at the camera</h3><p>Please face the screen directly, without a photo or phone</p></div></div>'}
@@ -757,6 +797,11 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     $$('#lglist .lg').forEach(function(l){l.style.display=(p.dataset.f==='all'||l.dataset.t===p.dataset.f)?'':'none'});
   }});
   (function(){var p=$('#lgf .pill[data-f="all"]');p.style.background='var(--d-brand)';p.style.color='#04232d'})();
+  $$('#lglist .lg.has').forEach(function(l){l.onclick=function(){l.classList.toggle('open')}});
+  $$('#keepf .pill').forEach(function(p){p.onclick=function(){
+    $$('#keepf .pill').forEach(function(x){x.setAttribute('aria-pressed','false');x.style.background='var(--d-panel)';x.style.color='var(--d-fg)'});
+    p.setAttribute('aria-pressed','true');p.style.background='var(--d-brand)';p.style.color='#04232d';
+  }});
 
   /* PIN pad */
   var entered='';

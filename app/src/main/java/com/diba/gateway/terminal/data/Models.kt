@@ -9,12 +9,12 @@ data class BootStep(val label: String, val state: StepState = StepState.WAITING,
 /** What the result card on the scanning screen shows. */
 sealed class ScanUi {
     object Idle : ScanUi()
-    data class Granted(val name: String, val score: Int, val seconds: Int, val at: Long, val showName: Boolean) : ScanUi()
+    data class Granted(val name: String, val score: Int, val seconds: Int, val at: Long, val showName: Boolean, val personId: String = "") : ScanUi()
     data class Denied(val title: String, val detail: String, val warning: Boolean, val at: Long) : ScanUi()
 }
 
 data class PersonRow(val personId: String, val name: String, val detail: String, val status: String, val reason: String)
-data class LogRow(val id: Long, val ts: Long, val kind: String, val title: String, val detail: String)
+data class LogRow(val id: Long, val ts: Long, val kind: String, val title: String, val detail: String, val snapshot: String? = null)
 
 data class Rule(
     val ruleId: String,

@@ -21,6 +21,10 @@ class Settings(private val ctx: Context) {
     var serverUrl: String get() = s("serverUrl", DEFAULT_SERVER); set(v) = put("serverUrl", v.trim().trimEnd('/'))
     /** Serial sent to the gateway. Empty means use the serial the board reports. */
     var deviceSerial: String get() = s("deviceSerial", ""); set(v) = put("deviceSerial", v.trim())
+    /** API base the gateway reported as api_endpoint (its client's home zone). Empty until the first configuration call. */
+    var gatewayApiEndpoint: String get() = s("gatewayApiEndpoint", ""); set(v) = put("gatewayApiEndpoint", v.trim().trimEnd('/'))
+    /** Server to fall back to: the one the gateway reported, else the built-in one. */
+    val defaultServer: String get() = gatewayApiEndpoint.ifBlank { DEFAULT_SERVER }
     var secretKey: String get() = s("secretKey", ""); set(v) = put("secretKey", v)
     var doorName: String get() = s("doorName", "Main entrance"); set(v) = put("doorName", v)
     var doorLabel: String get() = s("doorLabel", "Door 1"); set(v) = put("doorLabel", v)
@@ -45,6 +49,9 @@ class Settings(private val ctx: Context) {
     var startAtBoot: Boolean get() = b("startAtBoot", true); set(v) = put("startAtBoot", v)
     var lockToApp: Boolean get() = b("lockToApp", true); set(v) = put("lockToApp", v)
     var pin: String get() = s("pin", "1234"); set(v) = put("pin", v)
+
+    /** Days log entries and their snapshots are kept on the terminal. */
+    var logRetentionDays: Int get() = i("logRetentionDays", 30); set(v) = put("logRetentionDays", v.coerceIn(1, 365))
 
     var featureVersion: String get() = s("featureVersion", ""); set(v) = put("featureVersion", v)
     var syncCursor: String get() = s("syncCursor", ""); set(v) = put("syncCursor", v)

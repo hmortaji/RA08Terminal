@@ -15,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedContent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -181,7 +182,15 @@ private fun ConnectionTab(core: TerminalCore) {
     val scope = rememberCoroutineScope()
     val link by core.link.collectAsState(); val latency by core.latency.collectAsState()
     val info by core.sync.info.collectAsState(); val problem by core.sync.message.collectAsState()
-    LaunchedEffect(Unit) { while (true) { withContext(Dispatchers.IO) { core.sync.refreshCounters() }; delay(2000) } }
+    LaunchedEffect(Unit) {
+        var known = s.serverUrl
+        while (true) {
+            withContext(Dispatchers.IO) { core.sync.refreshCounters() }
+            // the gateway can change the server (api_endpoint); show it unless the field is being edited
+            if (s.serverUrl != known) { if (url.trim().trimEnd('/') == known) url = s.serverUrl; known = s.serverUrl }
+            delay(2000)
+        }
+    }
     // edits are kept a moment after typing stops, so leaving this page without pressing Save does not lose them
     LaunchedEffect(gw, url, serial) {
         if (gw.trim() != s.gatewayId || url.trim().trimEnd('/') != s.serverUrl || serial.trim() != s.deviceSerial) {
@@ -191,10 +200,10 @@ private fun ConnectionTab(core: TerminalCore) {
 
     Card("Gateway") {
         Field("Gateway ID", gw, { gw = it }, mono = true, hint = "for example gateway-001")
-        Field("Server", url, { url = it }, mono = true, hint = com.diba.gateway.terminal.data.Settings.DEFAULT_SERVER)
+        Field("Server", url, { url = it }, mono = true, hint = s.defaultServer)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Txt("Users are fetched from", size = 12, color = T.mute)
-            DButton("Use default server", { url = com.diba.gateway.terminal.data.Settings.DEFAULT_SERVER }, small = true)
+            DButton("Use default server", { url = s.defaultServer }, small = true)
         }
         Txt(url.trim().trimEnd('/') + "/api/gateway/edge/users", size = 11, color = T.fg, mono = true)
         Field("Device serial", serial, { serial = it }, mono = true, hint = core.device.hardwareSerial)
@@ -231,7 +240,16 @@ private fun UsersTab(core: TerminalCore) {
     var list by remember { mutableStateOf(emptyList<PersonRow>()) }
     val info by core.sync.info.collectAsState()
     var confirm by remember { mutableStateOf(false) }
-    LaunchedEffect(query) { while (true) { list = withContext(Dispatchers.IO) { core.db.people(query) }; delay(2000) } }
+    var withPhoto by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(query) {
+        while (true) {
+            withContext(Dispatchers.IO) {
+                val l = core.db.people(query)
+                list = l; withPhoto = l.filter { core.photos.hasPerson(it.personId) }.map { it.personId }.toSet()
+            }
+            delay(2000)
+        }
+    }
 
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Stat("${info.enrolled}", "Enrolled faces", Modifier.weight(1f))
@@ -243,8 +261,11 @@ private fun UsersTab(core: TerminalCore) {
         list.forEachIndexed { i, p ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(T.line))
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(38.dp).clip(CircleShape).background(AVATARS[Math.abs(p.name.hashCode()) % AVATARS.size]), contentAlignment = Alignment.Center) {
-                    Txt(p.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }, size = 13, color = T.onBrand, weight = FontWeight.Bold)
+                // the person's photo; their initials until it has been downloaded
+                StoredPicture(core.photos, { core.photos.personFile(p.personId) }, p.personId + (p.personId in withPhoto), 120, Modifier.size(38.dp).clip(CircleShape)) {
+                    Box(Modifier.fillMaxSize().background(AVATARS[Math.abs(p.name.hashCode()) % AVATARS.size]), contentAlignment = Alignment.Center) {
+                        Txt(p.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }, size = 13, color = T.onBrand, weight = FontWeight.Bold)
+                    }
                 }
                 Column(Modifier.weight(1f)) { Txt(p.name, size = 14, weight = FontWeight.SemiBold, maxLines = 1); Txt(p.detail, size = 12, color = T.mute, maxLines = 1) }
                 when (p.status) {
@@ -267,6 +288,9 @@ private fun Stat(value: String, label: String, modifier: Modifier, color: Color 
 private fun LogsTab(core: TerminalCore) {
     var filter by remember { mutableStateOf("all") }
     var rows by remember { mutableStateOf(emptyList<LogRow>()) }
+    var open by remember { mutableStateOf<Long?>(null) }
+    var keepDays by remember { mutableStateOf(core.settings.logRetentionDays) }
+    val scope = rememberCoroutineScope()
     val info by core.sync.info.collectAsState()
     LaunchedEffect(filter) { while (true) { rows = withContext(Dispatchers.IO) { core.db.logs(filter) }; delay(1500) } }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -276,16 +300,40 @@ private fun LogsTab(core: TerminalCore) {
         if (rows.isEmpty()) Txt("Nothing logged yet.", size = 13, color = T.mute)
         rows.forEachIndexed { i, r ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(T.line))
-            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Txt(fmt(r.ts, "HH:mm"), Modifier.width(46.dp), size = 12, color = T.mute, mono = true)
+            val snap = r.snapshot
+            Row(Modifier.fillMaxWidth().then(if (snap != null) Modifier.clickable { open = if (open == r.id) null else r.id } else Modifier).padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.width(46.dp)) {
+                    Txt(fmt(r.ts, "HH:mm"), size = 12, color = T.mute, mono = true)
+                    Txt(fmt(r.ts, "d MMM"), size = 10, color = T.mute, mono = true)
+                }
+                if (snap != null) StoredPicture(core.photos, { core.photos.snapshotFile(snap) }, snap, 120, Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))) {
+                    Box(Modifier.fillMaxSize().background(T.line))
+                }
                 Column(Modifier.weight(1f)) { Txt(r.title, size = 13, weight = FontWeight.SemiBold, maxLines = 1); Txt(r.detail, size = 11, color = T.mute, maxLines = 1) }
                 when (r.kind) { "ok" -> Tag("Granted", T.ok); "bad" -> Tag("Denied", T.bad); else -> Tag("System", T.mute) }
+            }
+            // tapping an entry with a snapshot shows the picture full width
+            if (snap != null && open == r.id) StoredPicture(core.photos, { core.photos.snapshotFile(snap) }, snap, 720,
+                Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(12.dp))) {
+                Txt("Snapshot no longer available", size = 12, color = T.mute)
             }
         }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Txt("${info.eventsWaiting} events waiting to upload", size = 12, color = T.mute)
         DButton("Upload now", { core.sync.syncNow() }, small = true)
+    }
+    Card("Keep logs") {
+        Txt("Entries and their face snapshots older than this are deleted from the terminal, even if they were not uploaded.", size = 12, color = T.mute)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(7, 30, 90, 180, 365).forEach { d ->
+                Chip(if (d == 365) "1 year" else "$d days", keepDays == d) {
+                    keepDays = d; core.settings.logRetentionDays = d
+                    scope.launch(Dispatchers.IO) { core.sync.purgeLogs(force = true) }
+                }
+            }
+        }
     }
 }
 

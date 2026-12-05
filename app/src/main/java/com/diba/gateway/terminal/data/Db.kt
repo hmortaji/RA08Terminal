@@ -7,15 +7,21 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
 /** Local copy of people, photos, rules and the event log. Everything the door needs works offline from here. */
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 1) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE person(person_id TEXT PRIMARY KEY, name TEXT, status TEXT, valid_from TEXT, valid_to TEXT, rules TEXT)")
         db.execSQL("CREATE TABLE face(photo_id TEXT PRIMARY KEY, person_id TEXT, version TEXT, uri TEXT, uri_expires TEXT, face_token TEXT, status TEXT, reason TEXT, details TEXT, reported INTEGER DEFAULT 0)")
         db.execSQL("CREATE INDEX face_token_idx ON face(face_token)")
         db.execSQL("CREATE TABLE rule(rule_id TEXT PRIMARY KEY, json TEXT)")
-        db.execSQL("CREATE TABLE log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, kind TEXT, title TEXT, detail TEXT, event_id TEXT, payload TEXT, uploaded INTEGER DEFAULT 0)")
+        db.execSQL("CREATE TABLE log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, kind TEXT, title TEXT, detail TEXT, event_id TEXT, payload TEXT, uploaded INTEGER DEFAULT 0, snapshot TEXT)")
+        db.execSQL("CREATE INDEX log_ts_idx ON log(ts)")
     }
-    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, o: Int, n: Int) {
+        if (o < 2) {
+            db.execSQL("ALTER TABLE log ADD COLUMN snapshot TEXT")
+            db.execSQL("CREATE INDEX IF NOT EXISTS log_ts_idx ON log(ts)")
+        }
+    }
 
     // ---- people and rules ----
     @Synchronized fun upsertPerson(a: PersonAccess) {
@@ -136,16 +142,16 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 1) {
     }
 
     // ---- log ----
-    @Synchronized fun addLog(kind: String, title: String, detail: String, eventId: String? = null, payload: String? = null): Long =
+    @Synchronized fun addLog(kind: String, title: String, detail: String, eventId: String? = null, payload: String? = null, snapshot: String? = null): Long =
         writableDatabase.insert("log", null, ContentValues().apply {
             put("ts", System.currentTimeMillis()); put("kind", kind); put("title", title); put("detail", detail)
-            put("event_id", eventId); put("payload", payload); put("uploaded", if (eventId == null) 1 else 0)
+            put("event_id", eventId); put("payload", payload); put("uploaded", if (eventId == null) 1 else 0); put("snapshot", snapshot)
         })
 
     @Synchronized fun logs(filter: String, limit: Int = 100): List<LogRow> = ArrayList<LogRow>().also { l ->
         val where = if (filter == "all") "" else "WHERE kind=?"
-        readableDatabase.rawQuery("SELECT id,ts,kind,title,detail FROM log $where ORDER BY id DESC LIMIT $limit", if (filter == "all") null else arrayOf(filter)).use {
-            while (it.moveToNext()) l.add(LogRow(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3) ?: "", it.getString(4) ?: ""))
+        readableDatabase.rawQuery("SELECT id,ts,kind,title,detail,snapshot FROM log $where ORDER BY id DESC LIMIT $limit", if (filter == "all") null else arrayOf(filter)).use {
+            while (it.moveToNext()) l.add(LogRow(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3) ?: "", it.getString(4) ?: "", it.getString(5)))
         }
     }
     @Synchronized fun pendingEvents(limit: Int): List<Pair<String, String>> = ArrayList<Pair<String, String>>().also { l ->
@@ -153,7 +159,22 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 1) {
     }
     @Synchronized fun eventsWaiting(): Int = scalar("SELECT COUNT(*) FROM log WHERE uploaded=0 AND payload IS NOT NULL")
     @Synchronized fun markUploadedByEventIds(ids: Set<String>) { ids.forEach { writableDatabase.execSQL("UPDATE log SET uploaded=1 WHERE event_id=?", arrayOf(it)) } }
-    @Synchronized fun trimLogs() { writableDatabase.execSQL("DELETE FROM log WHERE uploaded=1 AND id NOT IN (SELECT id FROM log ORDER BY id DESC LIMIT 2000)") }
+    /**
+     * Deletes log rows older than [cutoff], uploaded or not, and anything past the newest [keepMax] rows.
+     * Returns the snapshot names still referenced, so files of deleted rows can be removed.
+     */
+    @Synchronized fun purgeLogs(cutoff: Long, keepMax: Int = 5000): Set<String> {
+        writableDatabase.execSQL("DELETE FROM log WHERE ts < ?", arrayOf<Any>(cutoff))
+        writableDatabase.execSQL("DELETE FROM log WHERE id NOT IN (SELECT id FROM log ORDER BY id DESC LIMIT $keepMax)")
+        return HashSet<String>().also { s ->
+            readableDatabase.rawQuery("SELECT snapshot FROM log WHERE snapshot IS NOT NULL", null).use { while (it.moveToNext()) s.add(it.getString(0)) }
+        }
+    }
+
+    /** One stored photo link per person whose face is enrolled, for people whose display photo is missing. */
+    @Synchronized fun enrolledPhotoLinks(): List<Pair<String, String>> = ArrayList<Pair<String, String>>().also { l ->
+        readableDatabase.rawQuery("SELECT person_id, MIN(uri) FROM face WHERE status='enrolled' GROUP BY person_id", null).use { while (it.moveToNext()) l.add(it.getString(0) to it.getString(1)) }
+    }
 
     private fun scalar(sql: String): Int = readableDatabase.rawQuery(sql, null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 }
