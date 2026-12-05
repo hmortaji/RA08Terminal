@@ -80,7 +80,7 @@ class SyncManager(
     fun test(): String {
         if (!settings.isConfigured) return "Enter the Gateway ID first"
         return try {
-            api.fetchConfiguration()
+            api.fetchConfiguration()?.let { db.addLog("sys", "Server set by gateway", it) }
             val t0 = System.currentTimeMillis()
             val users = api.users()
             _latency.value = (System.currentTimeMillis() - t0).toInt(); _link.value = LinkState.ONLINE; failures = 0
@@ -95,6 +95,7 @@ class SyncManager(
         .put("uptimeSeconds", (System.currentTimeMillis() - startedAt) / 1000)
 
     private var lastPurge = 0L
+    @Volatile private var configLoaded = false
 
     /** Deletes log rows past the retention setting, with their snapshots. At most once an hour. */
     @Synchronized fun purgeLogs(force: Boolean = false) {
@@ -112,7 +113,11 @@ class SyncManager(
 
         try {
             // configuration first (gives the secret key), then the users
-            if (settings.secretKey.isBlank()) api.fetchConfiguration()
+            // on every start of the app, and whenever the key is missing
+            if (!configLoaded || settings.secretKey.isBlank()) {
+                api.fetchConfiguration()?.let { db.addLog("sys", "Server set by gateway", it) }
+                configLoaded = true
+            }
             val t0 = System.currentTimeMillis()
             val users = api.users()
             _latency.value = (System.currentTimeMillis() - t0).toInt()

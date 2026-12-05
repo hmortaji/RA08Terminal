@@ -479,7 +479,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
               <div class="card"><h4>Gateway</h4>
                 <div class="field"><label for="gw-id">Gateway ID</label><input class="inp mono" id="gw-id" value="100010"></div>
                 <div class="field"><label for="gw-url">Server</label><input class="inp mono" id="gw-url" value="https://diba-dev.azurewebsites.net"></div>
-                <p class="hint">Users are fetched from <span class="mono">…/api/gateway/edge/users</span></p>
+                <p class="hint">Set by the gateway on start (<span class="mono">api_endpoint</span>). Users are fetched from <span class="mono">…/api/gateway/edge/users</span></p>
                 <div class="field"><label for="gw-ser">Device serial</label><input class="inp mono" id="gw-ser" value="70435fec41742283" placeholder="RA08-7F3A21C9"></div>
                 <p class="hint">Sent as <span class="mono">x-device-serial</span>. Leave empty to use this terminal's own serial, <span class="mono">RA08-7F3A21C9</span>.</p>
                 <div style="display:flex;gap:8px"><button class="dbtn pri" style="flex:1">Test connection</button><button class="dbtn" style="flex:1">Save</button></div>

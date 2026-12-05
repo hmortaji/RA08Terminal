@@ -182,7 +182,15 @@ private fun ConnectionTab(core: TerminalCore) {
     val scope = rememberCoroutineScope()
     val link by core.link.collectAsState(); val latency by core.latency.collectAsState()
     val info by core.sync.info.collectAsState(); val problem by core.sync.message.collectAsState()
-    LaunchedEffect(Unit) { while (true) { withContext(Dispatchers.IO) { core.sync.refreshCounters() }; delay(2000) } }
+    LaunchedEffect(Unit) {
+        var known = s.serverUrl
+        while (true) {
+            withContext(Dispatchers.IO) { core.sync.refreshCounters() }
+            // the gateway can change the server (api_endpoint); show it unless the field is being edited
+            if (s.serverUrl != known) { if (url.trim().trimEnd('/') == known) url = s.serverUrl; known = s.serverUrl }
+            delay(2000)
+        }
+    }
     // edits are kept a moment after typing stops, so leaving this page without pressing Save does not lose them
     LaunchedEffect(gw, url, serial) {
         if (gw.trim() != s.gatewayId || url.trim().trimEnd('/') != s.serverUrl || serial.trim() != s.deviceSerial) {
@@ -192,10 +200,10 @@ private fun ConnectionTab(core: TerminalCore) {
 
     Card("Gateway") {
         Field("Gateway ID", gw, { gw = it }, mono = true, hint = "for example gateway-001")
-        Field("Server", url, { url = it }, mono = true, hint = com.diba.gateway.terminal.data.Settings.DEFAULT_SERVER)
+        Field("Server", url, { url = it }, mono = true, hint = s.defaultServer)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Txt("Users are fetched from", size = 12, color = T.mute)
-            DButton("Use default server", { url = com.diba.gateway.terminal.data.Settings.DEFAULT_SERVER }, small = true)
+            DButton("Use default server", { url = s.defaultServer }, small = true)
         }
         Txt(url.trim().trimEnd('/') + "/api/gateway/edge/users", size = 11, color = T.fg, mono = true)
         Field("Device serial", serial, { serial = it }, mono = true, hint = core.device.hardwareSerial)
