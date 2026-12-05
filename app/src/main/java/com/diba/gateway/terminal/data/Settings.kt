@@ -26,6 +26,8 @@ class Settings(private val ctx: Context) {
     /** Server to fall back to: the one the gateway reported, else the built-in one. */
     val defaultServer: String get() = gatewayApiEndpoint.ifBlank { DEFAULT_SERVER }
     var secretKey: String get() = s("secretKey", ""); set(v) = put("secretKey", v)
+    /** IoT Hub host from acu/configuration ("host"). The device id is the gateway id and the key is [secretKey]. */
+    var iotHost: String get() = s("iotHost", ""); set(v) = put("iotHost", v.trim())
     var doorName: String get() = s("doorName", "Main entrance"); set(v) = put("doorName", v)
     var doorLabel: String get() = s("doorLabel", "Door 1"); set(v) = put("doorLabel", v)
 

@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.diba.gateway.terminal.MainActivity
 import com.diba.gateway.terminal.core.TerminalCore
 import com.diba.gateway.terminal.data.LinkState
+import com.diba.gateway.terminal.net.IotLink
 import com.diba.gateway.terminal.data.LogRow
 import com.diba.gateway.terminal.data.PersonRow
 import kotlinx.coroutines.Dispatchers
@@ -182,6 +183,7 @@ private fun ConnectionTab(core: TerminalCore) {
     val scope = rememberCoroutineScope()
     val link by core.link.collectAsState(); val latency by core.latency.collectAsState()
     val info by core.sync.info.collectAsState(); val problem by core.sync.message.collectAsState()
+    val cloud by core.iot.state.collectAsState(); val cloudDetail by core.iot.detail.collectAsState()
     LaunchedEffect(Unit) {
         var known = s.serverUrl
         while (true) {
@@ -223,12 +225,20 @@ private fun ConnectionTab(core: TerminalCore) {
             if (link == LinkState.ONLINE && latency > 0) Txt("$latency ms", size = 12, color = T.mute, mono = true)
         }
         Kv(listOf(
-            "Last sync" to (if (info.lastSync > 0) fmt(info.lastSync, "d MMM HH:mm:ss") else "Never"),
+            "Cloud link" to when (cloud) {
+                IotLink.State.CONNECTED -> "Connected"
+                IotLink.State.CONNECTING -> "Connecting…"
+                IotLink.State.RETRYING -> "Reconnecting"
+                IotLink.State.OFF -> "Not started"
+            },
+            "Last users sync" to (if (info.lastSync > 0) fmt(info.lastSync, "d MMM HH:mm:ss") else "Never"),
             "People" to info.people.toString(), "Enrolled" to info.enrolled.toString(), "Photos waiting" to info.pending.toString(),
             "Events waiting" to info.eventsWaiting.toString()
         ))
+        if (cloud != IotLink.State.CONNECTED && cloudDetail.isNotEmpty()) Txt("Cloud link: $cloudDetail", size = 12, color = T.mute)
         if (problem.isNotEmpty() && link != LinkState.ONLINE) Txt(problem, size = 12, color = T.warn)
-        DButton("Sync now", { core.sync.syncNow() })
+        Txt("Users are fetched when the terminal starts, when the gateway sends a sync, or with this button.", size = 11, color = T.mute)
+        DButton("Sync users now", { core.sync.syncUsers() })
     }
 }
 

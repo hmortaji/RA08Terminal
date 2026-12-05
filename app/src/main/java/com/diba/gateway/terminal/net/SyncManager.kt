@@ -24,8 +24,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 /**
- * Keeps the terminal in step with the gateway: heartbeat and commands, people and photos, enrolling faces on the device,
- * and uploading access events. The door never waits for any of this.
+ * Keeps the terminal in step with the gateway: people and photos, enrolling faces on the device, and uploading access
+ * events. The door never waits for any of this.
+ *
+ * Users are fetched once when the app starts, and again only when asked: by a sync command from the cloud, by the
+ * "Sync now" button, or when the connection settings change. The regular cycle only enrols photos and uploads events.
  */
 class SyncManager(
     private val settings: Settings,
@@ -34,7 +37,9 @@ class SyncManager(
     private val api: GatewayApi,
     private val device: DeviceInfo,
     private val photos: PhotoStore,
-    private val runCommand: (type: String, args: JSONObject) -> Pair<Boolean, String>
+    private val runCommand: (type: String, args: JSONObject) -> Pair<Boolean, String>,
+    /** Called when the configuration brought a new IoT Hub host or key, so the cloud link reconnects with them. */
+    private val onConfigurationChanged: () -> Unit = {}
 ) {
     private val _link = MutableStateFlow(if (settings.isConfigured) LinkState.RECONNECTING else LinkState.NOT_SET_UP)
     val link: StateFlow<LinkState> = _link
@@ -66,7 +71,14 @@ class SyncManager(
         }
     }
 
+    /** Runs a cycle now (uploads events, enrols waiting photos). Does not fetch the users. */
     fun syncNow() { trigger.trySend(Unit) }
+
+    /** Fetches the users on the next cycle, which starts now. Until it succeeds, every cycle tries again. */
+    fun syncUsers() { usersWanted = true; trigger.trySend(Unit) }
+
+    /** Fetches the configuration (and with it the secret key) again on the next cycle, which starts now. */
+    fun reloadConfiguration() { configLoaded = false; trigger.trySend(Unit) }
     fun stop() { job?.cancel() }
 
     fun refreshCounters() {
@@ -96,6 +108,8 @@ class SyncManager(
 
     private var lastPurge = 0L
     @Volatile private var configLoaded = false
+    @Volatile private var usersWanted = true   // true at start, so the users are fetched once when the app starts
+    private val peopleLock = Any()
 
     /** Deletes log rows past the retention setting, with their snapshots. At most once an hour. */
     @Synchronized fun purgeLogs(force: Boolean = false) {
@@ -112,17 +126,23 @@ class SyncManager(
         if (!settings.isConfigured) { _link.value = LinkState.NOT_SET_UP; return }
 
         try {
-            // configuration first (gives the secret key), then the users
-            // on every start of the app, and whenever the key is missing
+            // configuration first (gives the secret key and the IoT Hub host): on every start of the app,
+            // whenever the key is missing, and when the hub refused the key
             if (!configLoaded || settings.secretKey.isBlank()) {
+                val hostBefore = settings.iotHost; val keyBefore = settings.secretKey
                 api.fetchConfiguration()?.let { db.addLog("sys", "Server set by gateway", it) }
                 configLoaded = true
+                if (settings.iotHost != hostBefore || settings.secretKey != keyBefore) onConfigurationChanged()
             }
-            val t0 = System.currentTimeMillis()
-            val users = api.users()
-            _latency.value = (System.currentTimeMillis() - t0).toInt()
-            failures = 0; _link.value = LinkState.ONLINE; _message.value = ""
-            applyUsers(users)
+            // then the users, only when asked; cleared first so a request made during the fetch is not lost
+            if (usersWanted) {
+                usersWanted = false
+                val t0 = System.currentTimeMillis()
+                val users = try { api.users() } catch (e: Exception) { usersWanted = true; throw e }
+                _latency.value = (System.currentTimeMillis() - t0).toInt()
+                failures = 0; _link.value = LinkState.ONLINE; _message.value = ""
+                applyUsers(users)
+            }
         } catch (e: HttpFailure) {
             failures++; _message.value = e.message ?: ""
             _link.value = if (e.code in 400..499 && e.code != 408) LinkState.OFFLINE else if (failures >= 3) LinkState.OFFLINE else LinkState.RECONNECTING
@@ -162,7 +182,7 @@ class SyncManager(
     }
 
     /** The users call returns the full list, so anyone no longer in it is removed from the terminal. */
-    private fun applyUsers(users: List<GatewayUsers.User>) {
+    private fun applyUsers(users: List<GatewayUsers.User>) = synchronized(peopleLock) {
         val keep = HashSet<String>()
         for (u in users) {
             keep.add(u.personId)
@@ -175,12 +195,35 @@ class SyncManager(
             if (u.photos.isEmpty()) photos.deletePerson(u.personId)
         }
         var removed = 0
-        for (pid in db.personIds()) if (pid !in keep) {
-            db.tokensForPerson(pid).forEach { engine.remove(it.second) }
-            db.photosForPerson(pid).forEach(db::deletePhoto); db.deletePerson(pid); photos.deletePerson(pid); removed++
-        }
+        for (pid in db.personIds()) if (pid !in keep) { removePerson(pid); removed++ }
         settings.lastSyncAt = System.currentTimeMillis()
         db.addLog("sys", "Users fetched", "${users.size} users" + if (removed > 0) ", $removed removed" else "")
+        refreshCounters()
+    }
+
+    /** Takes a person off the terminal: their faces in the engine, their photos and their record. */
+    private fun removePerson(pid: String) {
+        db.tokensForPerson(pid).forEach { engine.remove(it.second) }
+        db.photosForPerson(pid).forEach(db::deletePhoto); db.deletePerson(pid); photos.deletePerson(pid)
+    }
+
+    /**
+     * Removes the people a delete_person command names. [userIds] are compared as [IotHub.normaliseId] gives them.
+     * Returns how many were removed.
+     */
+    fun removePeople(userIds: Set<String>): Int = synchronized(peopleLock) {
+        var n = 0
+        for (pid in db.personIds()) if (IotHub.normaliseId(pid) in userIds) { removePerson(pid); n++ }
+        refreshCounters()
+        n
+    }
+
+    /** Removes everyone from the terminal (empty_persons). Returns how many were removed. */
+    fun removeAllPeople(): Int = synchronized(peopleLock) {
+        val ids = db.personIds()
+        ids.forEach(::removePerson)
+        refreshCounters()
+        ids.size
     }
 
     /** Downloads and enrols waiting photos one at a time. Runs at background priority and never blocks recognition. */
