@@ -176,14 +176,17 @@ private fun ConnectionTab(core: TerminalCore) {
     val s = core.settings
     var gw by remember { mutableStateOf(s.gatewayId) }
     var url by remember { mutableStateOf(s.serverUrl) }
+    var serial by remember { mutableStateOf(s.deviceSerial) }
     var msg by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val link by core.link.collectAsState(); val latency by core.latency.collectAsState()
     val info by core.sync.info.collectAsState(); val problem by core.sync.message.collectAsState()
     LaunchedEffect(Unit) { while (true) { withContext(Dispatchers.IO) { core.sync.refreshCounters() }; delay(2000) } }
     // edits are kept a moment after typing stops, so leaving this page without pressing Save does not lose them
-    LaunchedEffect(gw, url) {
-        if (gw.trim() != s.gatewayId || url.trim().trimEnd('/') != s.serverUrl) { delay(900); core.saveConnection(gw, url); msg = "Saved" }
+    LaunchedEffect(gw, url, serial) {
+        if (gw.trim() != s.gatewayId || url.trim().trimEnd('/') != s.serverUrl || serial.trim() != s.deviceSerial) {
+            delay(900); core.saveConnection(gw, url, serial); msg = "Saved"
+        }
     }
 
     Card("Gateway") {
@@ -193,14 +196,15 @@ private fun ConnectionTab(core: TerminalCore) {
             Txt("Users are fetched from", size = 12, color = T.mute)
             DButton("Use default server", { url = com.diba.gateway.terminal.data.Settings.DEFAULT_SERVER }, small = true)
         }
-        Txt(url.trim().trimEnd('/') + "/api/gateway/edge/terminal/sync", size = 11, color = T.fg, mono = true)
-        Field("Device serial", core.device.serial, {}, mono = true, readOnly = true)
+        Txt(url.trim().trimEnd('/') + "/api/gateway/edge/users", size = 11, color = T.fg, mono = true)
+        Field("Device serial", serial, { serial = it }, mono = true, hint = core.device.hardwareSerial)
+        Txt("Leave empty to use this terminal's own serial, ${core.device.hardwareSerial}", size = 11, color = T.mute)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DButton("Test connection", {
-                core.saveConnection(gw, url); msg = "Testing…"
+                core.saveConnection(gw, url, serial); msg = "Testing…"
                 scope.launch(Dispatchers.IO) { val r = core.sync.test(); withContext(Dispatchers.Main) { msg = r } }
             }, Modifier.weight(1f), primary = true)
-            DButton("Save", { core.saveConnection(gw, url); msg = "Saved" }, Modifier.weight(1f))
+            DButton("Save", { core.saveConnection(gw, url, serial); msg = "Saved" }, Modifier.weight(1f))
         }
         if (msg.isNotEmpty()) Txt(msg, size = 12.5.toInt(), color = if (msg.startsWith("Connected") || msg == "Saved") T.ok else T.mute)
     }

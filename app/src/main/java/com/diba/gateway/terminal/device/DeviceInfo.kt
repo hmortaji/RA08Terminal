@@ -14,10 +14,14 @@ import java.net.NetworkInterface
 class DeviceInfo(private val ctx: Context, private val settings: Settings) {
     private val manager: SmdtManagerNew? by lazy { runCatching { SmdtManagerNew.getInstance(ctx.applicationContext) }.getOrNull() }
 
-    val serial: String by lazy {
+    /** Serial the board reports, or one made from the Android ID when it reports none. */
+    val hardwareSerial: String by lazy {
         val s = runCatching { manager?.info_getSerialNumber() }.getOrNull()?.trim().orEmpty()
         if (s.isBlank() || s.equals("unknown", true)) settings.fallbackSerial else s
     }
+
+    /** Serial sent to the gateway: the one entered in Connection settings, else the hardware serial. */
+    val serial: String get() = settings.deviceSerial.ifBlank { hardwareSerial }
 
     fun ip(): String = runCatching {
         NetworkInterface.getNetworkInterfaces().toList().flatMap { it.inetAddresses.toList() }

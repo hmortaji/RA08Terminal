@@ -19,6 +19,8 @@ class Settings(private val ctx: Context) {
 
     var gatewayId: String get() = s("gatewayId", ""); set(v) = put("gatewayId", v.trim())
     var serverUrl: String get() = s("serverUrl", DEFAULT_SERVER); set(v) = put("serverUrl", v.trim().trimEnd('/'))
+    /** Serial sent to the gateway. Empty means use the serial the board reports. */
+    var deviceSerial: String get() = s("deviceSerial", ""); set(v) = put("deviceSerial", v.trim())
     var secretKey: String get() = s("secretKey", ""); set(v) = put("secretKey", v)
     var doorName: String get() = s("doorName", "Main entrance"); set(v) = put("doorName", v)
     var doorLabel: String get() = s("doorLabel", "Door 1"); set(v) = put("doorLabel", v)

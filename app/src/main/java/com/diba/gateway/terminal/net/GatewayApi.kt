@@ -28,6 +28,7 @@ class GatewayApi(private val settings: Settings, private val device: DeviceInfo)
             c.requestMethod = method
             c.connectTimeout = 10000; c.readTimeout = 25000
             c.setRequestProperty("Accept", "application/json")
+            c.setRequestProperty("x-device-serial", device.serial)
             if (auth && settings.secretKey.isNotBlank()) c.setRequestProperty("Authorization", "Bearer ${settings.secretKey}")
             if (body != null) {
                 c.doOutput = true
@@ -56,7 +57,9 @@ class GatewayApi(private val settings: Settings, private val device: DeviceInfo)
         call("POST", "${settings.serverUrl}$base/commands/${q(id)}/ack", JSONObject().put("status", if (ok) "done" else "failed").put("message", message))
     }
 
-    fun sync(since: String): JSONObject = json(call("GET", "${settings.serverUrl}$base/sync?${ids()}&since=${q(since)}"))
+    /** Full list of users for this gateway. Called right after the configuration call. */
+    fun users(): List<GatewayUsers.User> =
+        GatewayUsers.parse(call("GET", "${settings.serverUrl}/api/gateway/edge/users?gatewayId=${q(settings.gatewayId)}"))
 
     fun postEnrolments(results: List<JSONObject>) {
         call("POST", "${settings.serverUrl}$base/enrolment-results",

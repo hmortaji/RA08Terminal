@@ -96,6 +96,9 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 1) {
     @Synchronized fun photosForPerson(personId: String): List<String> = ArrayList<String>().also { l ->
         readableDatabase.rawQuery("SELECT photo_id FROM face WHERE person_id=?", arrayOf(personId)).use { while (it.moveToNext()) l.add(it.getString(0)) }
     }
+    @Synchronized fun personIds(): List<String> = ArrayList<String>().also { l ->
+        readableDatabase.rawQuery("SELECT person_id FROM person", null).use { while (it.moveToNext()) l.add(it.getString(0)) }
+    }
     @Synchronized fun deletePerson(personId: String) { writableDatabase.delete("person", "person_id=?", arrayOf(personId)) }
     @Synchronized fun clearPeople() { writableDatabase.execSQL("DELETE FROM person"); writableDatabase.execSQL("DELETE FROM face"); writableDatabase.execSQL("DELETE FROM rule") }
 

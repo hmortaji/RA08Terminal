@@ -289,8 +289,8 @@ class TerminalCore(val app: Application) {
     fun applyBoot() { device.setStartAtBoot(settings.startAtBoot) }
     fun onRecognitionChanged() { engine.applyAddFaceConfig() }
     fun reenrolAll() { db.resetAllFacesToPending(); engine.clearAll(); sync.syncNow() }
-    fun saveConnection(gatewayId: String, server: String) {
-        settings.gatewayId = gatewayId; settings.serverUrl = server; settings.secretKey = ""
+    fun saveConnection(gatewayId: String, server: String, serial: String) {
+        settings.gatewayId = gatewayId; settings.serverUrl = server; settings.deviceSerial = serial; settings.secretKey = ""
         settings.syncCursor = ""; sync.syncNow()
     }
 }
