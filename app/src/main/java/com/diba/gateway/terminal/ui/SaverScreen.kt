@@ -1,6 +1,6 @@
 package com.diba.gateway.terminal.ui
 
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -34,6 +35,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -43,6 +49,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.random.Random
 
 @Composable
 fun rememberClock(): Triple<String, String, String> {
@@ -54,7 +61,14 @@ fun rememberClock(): Triple<String, String, String> {
     return if (now > 0) Triple(time, date, day) else Triple(time, date, day)
 }
 
-/** Near black, with a clock that drifts slowly so no pixel stays lit. The wordmark is as wide as the clock. */
+/** How often the logo and clock move to a new place on the screensaver. */
+private const val MOVE_EVERY_MS = 5000L
+
+/**
+ * Near black, with the logo and clock moved to a new random place every 5 seconds so no pixel stays lit.
+ * They fade out, move and fade back in, and always stay clear of the status row and the hint at the bottom.
+ * The wordmark is as wide as the clock.
+ */
 @Composable
 fun SaverScreen(core: TerminalCore) {
     val link by core.link.collectAsState()
@@ -62,22 +76,41 @@ fun SaverScreen(core: TerminalCore) {
     val info by core.sync.info.collectAsState()
     val (time, date) = rememberClock()
     val t = rememberInfiniteTransition(label = "saver")
-    val drift by t.animateFloat(0f, 1f, infiniteRepeatable(tween(38000, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
     val breathe by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(2000), RepeatMode.Reverse), label = "breathe")
 
-    // path through three resting points, in dp
-    val (dx, dy) = if (drift < 0.5f) {
-        val k = drift / 0.5f; (-26f + 48f * k) to (-34f + 52f * k)
-    } else {
-        val k = (drift - 0.5f) / 0.5f; (22f - 30f * k) to (18f + 28f * k)
-    }
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF050A0D)).pointerInput(Unit) { detectTapGestures { core.touch() } }) {
+        val density = LocalDensity.current
+        val area = with(density) { IntSize(maxWidth.roundToPx(), maxHeight.roundToPx()) }
+        val top = with(density) { 56.dp.roundToPx() }      // below the status row
+        val bottom = with(density) { 72.dp.roundToPx() }   // above "Step in front of the camera"
+        var block by remember { mutableStateOf(IntSize.Zero) }
+        var pos by remember { mutableStateOf<IntOffset?>(null) }
+        val fade = remember { Animatable(1f) }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF050A0D)).pointerInput(Unit) { detectTapGestures { core.touch() } }) {
+        fun randomSpot(): IntOffset {
+            val freeX = (area.width - block.width).coerceAtLeast(0)
+            val freeY = (area.height - top - bottom - block.height).coerceAtLeast(0)
+            return IntOffset(Random.nextInt(freeX + 1), top + Random.nextInt(freeY + 1))
+        }
+
+        // first place once the block has been measured, then a new one every 5 seconds
+        LaunchedEffect(block, area) {
+            if (block == IntSize.Zero) return@LaunchedEffect
+            if (pos == null) pos = randomSpot()
+            while (true) {
+                delay(MOVE_EVERY_MS)
+                fade.animateTo(0f, tween(350))
+                pos = randomSpot()
+                fade.animateTo(1f, tween(450))
+            }
+        }
+
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             ConnPill(link, latency, Modifier.alpha(0.8f))
             Txt("${info.enrolled} faces", size = 11, color = Color(0xFF4F666E), mono = true)
         }
-        Column(Modifier.align(Alignment.Center).graphicsLayer { translationX = dx.dp.toPx(); translationY = dy.dp.toPx() }.width(IntrinsicSize.Max),
+        Column(Modifier.offset { pos ?: IntOffset.Zero }.onSizeChanged { block = it }
+            .graphicsLayer { alpha = if (pos == null) 0f else fade.value }.width(IntrinsicSize.Max),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DibaWordmark(Modifier.fillMaxWidth().alpha(0.88f))
             Box(Modifier.height(14.dp))

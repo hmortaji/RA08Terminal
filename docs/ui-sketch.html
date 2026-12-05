@@ -117,8 +117,9 @@ section h2{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var
 
 /* screensaver */
 #v-saver{background:#050a0d;align-items:center;justify-content:center;cursor:pointer}
-.drift{position:absolute;display:grid;justify-items:center;gap:6px;animation:drift 38s ease-in-out infinite alternate}
-@keyframes drift{0%{transform:translate(-26px,-34px)}50%{transform:translate(22px,18px)}100%{transform:translate(-8px,46px)}}
+/* the logo and clock jump to a new random place every 5 s, fading out and back in */
+.drift{position:absolute;left:0;top:0;display:grid;justify-items:center;gap:6px;opacity:0;transition:opacity .4s ease}
+.drift.on{opacity:1}
 .clock{font-size:92px;font-weight:300;letter-spacing:-.03em;line-height:1;color:#dcebef}
 .date{color:var(--d-mute);font-size:15px;letter-spacing:.04em}
 .door{margin-top:22px;display:flex;align-items:center;gap:10px;color:var(--d-mute);font-size:14px}
@@ -621,7 +622,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   var current='loading', timers=[];
   var caps={
     loading:'Shown at power on. Each check ticks off as it completes. A slow gateway does not hold up the door.',
-    saver:'Near-black to protect the panel. The Diba logo and clock slowly drift. The gateway link stays visible top left. Any touch or a face wakes the terminal.',
+    saver:'Near-black to protect the panel. The Diba logo and clock move to a new random place every 5 seconds. The gateway link stays visible top left. Any touch or a face wakes the terminal.',
     scan:'Live camera with an oval guide. The gateway link pill is always in the top bar. The card at the bottom is the decision. The gear is hidden on the real device.',
     settings:'Hub and spoke. The hub shows a large button per section with its current state. Each button opens its own page with a back arrow to the hub.'
   };
@@ -705,6 +706,18 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   }
   tick();setInterval(tick,15000);
   views.saver.onclick=function(){go('scan')};
+
+  /* screensaver: move the logo and clock to a random spot every 5 seconds, clear of the status row and the hint */
+  (function(){
+    var box=$('#v-saver .drift'),v=views.saver,TOP=56,BOTTOM=72;
+    function place(){
+      var fx=Math.max(0,v.clientWidth-box.offsetWidth),fy=Math.max(0,v.clientHeight-TOP-BOTTOM-box.offsetHeight);
+      box.style.left=Math.round(Math.random()*fx)+'px';box.style.top=Math.round(TOP+Math.random()*fy)+'px';
+    }
+    function move(){box.classList.remove('on');setTimeout(function(){place();box.classList.add('on')},400)}
+    place();box.classList.add('on');setInterval(move,5000);
+    new MutationObserver(function(){if(v.offsetWidth){place()}}).observe(v,{attributes:true,attributeFilter:['class','style']});
+  })();
 
   /* face mesh illustration */
   (function(){
