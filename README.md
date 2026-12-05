@@ -34,4 +34,5 @@ The whole UI scales to the short side of the screen, so it looks the same on the
 - The debug build has a hook for previewing result cards: `adb shell am broadcast -a com.diba.gateway.terminal.DEBUG_SCAN --es state ok|bad|hours|live -n com.diba.gateway.terminal/.DebugReceiver`. It never opens the door.
 - Settings, Device, Android system opens the Android settings app (all settings, Wi-Fi, network, date and time, display, language, sound). The navigation bar comes back while you are there and hides again when you return.
 - Exit button, tamper and Wiegand output are saved as settings but not wired, until the manufacturer gives the pin map.
+- User photos (a small copy for the screens) and a face snapshot for each access event are kept in the app's files folder. Log entries and their snapshots are deleted after the number of days set under Logs, Keep logs (30 by default), whether or not they were uploaded.
 - The signing key `app/terminal.jks` is a test key. Make a proper one before shipping.

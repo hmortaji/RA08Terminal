@@ -46,6 +46,9 @@ class Settings(private val ctx: Context) {
     var lockToApp: Boolean get() = b("lockToApp", true); set(v) = put("lockToApp", v)
     var pin: String get() = s("pin", "1234"); set(v) = put("pin", v)
 
+    /** Days log entries and their snapshots are kept on the terminal. */
+    var logRetentionDays: Int get() = i("logRetentionDays", 30); set(v) = put("logRetentionDays", v.coerceIn(1, 365))
+
     var featureVersion: String get() = s("featureVersion", ""); set(v) = put("featureVersion", v)
     var syncCursor: String get() = s("syncCursor", ""); set(v) = put("syncCursor", v)
     var lastSyncAt: Long get() = p.getLong("lastSyncAt", 0L); set(v) = put("lastSyncAt", v)

@@ -226,7 +226,11 @@ private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem:
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Badge(scan, face)
+            if (scan is ScanUi.Granted && scan.showName && scan.personId.isNotEmpty()) {
+                // the person's own photo, with the green check badge until it has loaded or when there is none
+                StoredPicture(core.photos, { core.photos.personFile(scan.personId) }, scan.at, 160,
+                    Modifier.size(56.dp).clip(CircleShape).border(2.dp, T.ok, CircleShape)) { Badge(scan, face) }
+            } else Badge(scan, face)
             Column(Modifier.weight(1f)) {
                 when (scan) {
                     is ScanUi.Granted -> {

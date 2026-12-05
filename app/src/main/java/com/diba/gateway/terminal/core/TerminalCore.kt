@@ -6,6 +6,7 @@ import android.util.Log
 import com.diba.gateway.terminal.data.BootStep
 import com.diba.gateway.terminal.data.Db
 import com.diba.gateway.terminal.data.LinkState
+import com.diba.gateway.terminal.data.PhotoStore
 import com.diba.gateway.terminal.data.Rules
 import com.diba.gateway.terminal.data.ScanUi
 import com.diba.gateway.terminal.data.Screen
@@ -37,9 +38,10 @@ class TerminalCore(val app: Application) {
     val door = Door(app)
     val engine = FaceEngine(app, settings)
     val api = GatewayApi(settings, device)
+    val photos = PhotoStore(app)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val sync = SyncManager(settings, db, engine, api, device) { type, args -> command(type, args) }
+    val sync = SyncManager(settings, db, engine, api, device, photos) { type, args -> command(type, args) }
 
     private val _screen = MutableStateFlow(Screen.LOADING)
     val screen: StateFlow<Screen> = _screen
@@ -213,7 +215,7 @@ class TerminalCore(val app: Application) {
             Rules.Verdict.ALLOWED -> {
                 val opened = door.open(settings.relaySeconds)
                 lastGrantAt = now
-                _scan.value = ScanUi.Granted(person.name, score.toInt(), settings.relaySeconds, now, settings.showName)
+                _scan.value = ScanUi.Granted(person.name, score.toInt(), settings.relaySeconds, now, settings.showName, person.personId)
                 logEvent("face_granted", person.personId, person.name, score, null, opened)
             }
             else -> {
@@ -249,7 +251,9 @@ class TerminalCore(val app: Application) {
             .put("doorOpened", opened).put("snapshot", JSONObject.NULL)
         val granted = type == "face_granted"
         val detail = if (granted) "Door ${if (opened) "opened" else "did not open"} · score ${score.toInt()}" else (reason ?: "").replace('_', ' ').replaceFirstChar { it.uppercase() }
-        db.addLog(if (granted) "ok" else "bad", who, detail, id, payload.toString())
+        // the camera picture of the person at the door, kept with the log entry
+        val snapshot = recognizer.snapshotJpeg()?.let { runCatching { photos.saveSnapshot(id, it) }.getOrNull() }
+        db.addLog(if (granted) "ok" else "bad", who, detail, id, payload.toString(), snapshot)
         sync.syncNow()
     }
 

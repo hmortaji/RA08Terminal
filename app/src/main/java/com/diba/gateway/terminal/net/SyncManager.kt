@@ -5,6 +5,7 @@ import android.util.Log
 import com.diba.gateway.terminal.data.Db
 import com.diba.gateway.terminal.data.LinkState
 import com.diba.gateway.terminal.data.PersonAccess
+import com.diba.gateway.terminal.data.PhotoStore
 import com.diba.gateway.terminal.data.Settings
 import com.diba.gateway.terminal.device.DeviceInfo
 import com.diba.gateway.terminal.face.Enrol
@@ -32,6 +33,7 @@ class SyncManager(
     private val engine: FaceEngine,
     private val api: GatewayApi,
     private val device: DeviceInfo,
+    private val photos: PhotoStore,
     private val runCommand: (type: String, args: JSONObject) -> Pair<Boolean, String>
 ) {
     private val _link = MutableStateFlow(if (settings.isConfigured) LinkState.RECONNECTING else LinkState.NOT_SET_UP)
@@ -92,7 +94,19 @@ class SyncManager(
         .put("pendingEnrolments", db.pendingCount()).put("lastSyncCursor", settings.syncCursor)
         .put("uptimeSeconds", (System.currentTimeMillis() - startedAt) / 1000)
 
+    private var lastPurge = 0L
+
+    /** Deletes log rows past the retention setting, with their snapshots. At most once an hour. */
+    @Synchronized fun purgeLogs(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastPurge < 3_600_000L) return
+        lastPurge = now
+        val keep = db.purgeLogs(now - settings.logRetentionDays * 86_400_000L)
+        photos.sweepSnapshots(keep)
+    }
+
     private suspend fun cycle() {
+        runCatching { purgeLogs() }.onFailure { Log.w("Sync", "purge: $it") }
         if (engine.handler != null && db.pendingCount() > 0) enrollPending()
         if (!settings.isConfigured) { _link.value = LinkState.NOT_SET_UP; return }
 
@@ -127,6 +141,19 @@ class SyncManager(
         }.onFailure { Log.i("Sync", "heartbeat: $it") }
         runCatching { reportEnrolments() }.onFailure { Log.i("Sync", "enrolment results: $it") }
         runCatching { uploadEvents() }.onFailure { Log.i("Sync", "events: $it") }
+        runCatching { fetchMissingPortraits() }.onFailure { Log.i("Sync", "portraits: $it") }
+    }
+
+    /** People enrolled before photos were kept for display get their photo downloaded once, a few per cycle. */
+    private fun fetchMissingPortraits() {
+        var n = 0
+        for ((pid, uri) in db.enrolledPhotoLinks()) {
+            if (n >= 4) return
+            if (photos.hasPerson(pid)) continue
+            n++
+            val bmp = runCatching { api.downloadPhoto(uri) }.getOrNull() ?: continue
+            try { photos.savePerson(pid, bmp) } finally { bmp.recycle() }
+        }
     }
 
     /** The users call returns the full list, so anyone no longer in it is removed from the terminal. */
@@ -140,11 +167,12 @@ class SyncManager(
             val photoIds = u.photos.map { it.photoId }.toSet()
             for (ph in u.photos) db.putPhoto(ph.photoId, u.personId, ph.version, ph.uri, null)?.let(engine::remove)
             for (old in db.photosForPerson(u.personId)) if (old !in photoIds) { db.face(old)?.faceToken?.let(engine::remove); db.deletePhoto(old) }
+            if (u.photos.isEmpty()) photos.deletePerson(u.personId)
         }
         var removed = 0
         for (pid in db.personIds()) if (pid !in keep) {
             db.tokensForPerson(pid).forEach { engine.remove(it.second) }
-            db.photosForPerson(pid).forEach(db::deletePhoto); db.deletePerson(pid); removed++
+            db.photosForPerson(pid).forEach(db::deletePhoto); db.deletePerson(pid); photos.deletePerson(pid); removed++
         }
         settings.lastSyncAt = System.currentTimeMillis()
         db.addLog("sys", "Users fetched", "${users.size} users" + if (removed > 0) ", $removed removed" else "")
@@ -160,6 +188,8 @@ class SyncManager(
             while (true) {
                 try {
                     val bmp = api.downloadPhoto(uri)
+                    // keep a small copy to show on the Users screen and the result card
+                    runCatching { photos.savePerson(f.personId, bmp) }
                     try {
                         when (val e = engine.enroll(bmp)) {
                             is Enrol.Ok -> db.setFaceResult(f.photoId, "enrolled", e.token, null, null)
@@ -196,6 +226,5 @@ class SyncManager(
         if (pending.isEmpty()) return
         val accepted = api.postEvents(pending.map { JSONObject(it.second) })
         db.markUploadedByEventIds(accepted)
-        db.trimLogs()
     }
 }
