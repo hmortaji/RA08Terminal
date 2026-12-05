@@ -56,6 +56,8 @@ dependencies {
     implementation 'androidx.compose.animation:animation'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.7.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+    // MQTT client for the Azure IoT Hub link (net/IotLink.kt); plain Java, runs on Android
+    implementation 'org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20231013'
 }

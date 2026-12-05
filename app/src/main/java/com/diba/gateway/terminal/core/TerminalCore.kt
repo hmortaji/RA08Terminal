@@ -18,13 +18,19 @@ import com.diba.gateway.terminal.face.CameraSource
 import com.diba.gateway.terminal.face.FaceEngine
 import com.diba.gateway.terminal.face.Recognizer
 import com.diba.gateway.terminal.net.GatewayApi
+import com.diba.gateway.terminal.net.IotHub
+import com.diba.gateway.terminal.net.IotLink
 import com.diba.gateway.terminal.net.SyncManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.time.Instant
@@ -41,7 +47,11 @@ class TerminalCore(val app: Application) {
     val photos = PhotoStore(app)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val sync = SyncManager(settings, db, engine, api, device, photos) { type, args -> command(type, args) }
+    val sync = SyncManager(settings, db, engine, api, device, photos, { type, args -> command(type, args) }, { iot.restart() })
+
+    /** Azure IoT Hub link: admin commands from the web app arrive here. */
+    val iot = IotLink(settings, { c -> scope.launch(Dispatchers.IO) { cloudCommand(c) } }, { sync.reloadConfiguration() },
+        { title, detail -> db.addLog("sys", title, detail) })
 
     private val _screen = MutableStateFlow(Screen.LOADING)
     val screen: StateFlow<Screen> = _screen
@@ -65,7 +75,10 @@ class TerminalCore(val app: Application) {
     private val _lock = MutableStateFlow(settings.lockToApp)
     val lock: StateFlow<Boolean> = _lock
 
-    val link: StateFlow<LinkState> get() = sync.link
+    /** Online while the cloud link is connected, otherwise as the last call to the gateway went. */
+    val link: StateFlow<LinkState> = combine(sync.link, iot.state) { l, c ->
+        if (c == IotLink.State.CONNECTED && l != LinkState.NOT_SET_UP) LinkState.ONLINE else l
+    }.stateIn(scope, SharingStarted.Eagerly, sync.link.value)
     val latency: StateFlow<Int> get() = sync.latency
 
     @Volatile private var lastActivity = System.currentTimeMillis()
@@ -128,6 +141,7 @@ class TerminalCore(val app: Application) {
             if (door.available) step(2, StepState.DONE, "Ready") else step(2, StepState.SKIPPED, "Not available")
 
             sync.start(scope)
+            iot.start(scope)
             step(3, StepState.RUNNING)
             if (!settings.isConfigured) { delay(300); step(3, StepState.SKIPPED, "Not set up") }
             else {
@@ -257,6 +271,39 @@ class TerminalCore(val app: Application) {
         sync.syncNow()
     }
 
+    // ---------------------------------------------------------------- cloud commands (IoT Hub)
+    private var personPushSync: Job? = null
+
+    private fun cloudCommand(c: IotHub.Command) {
+        when (c.name) {
+            "open_door", "relay" -> {
+                val (ok, _) = command("open_door", c.data)
+                Log.i("Core", "${c.name}: door ${if (ok) "opened" else "did not open"}")
+            }
+            "sync_users" -> { db.addLog("sys", "Remote command", "Sync users"); sync.syncUsers() }
+            "delete_person" -> {
+                val ids = IotHub.sns(c.data).mapNotNull(IotHub::userIdFromSn).toSet()
+                val n = if (ids.isEmpty()) 0 else sync.removePeople(ids)
+                db.addLog("sys", "Remote command", "Delete person: $n of ${ids.size} removed")
+            }
+            "empty_persons" -> {
+                val n = sync.removeAllPeople()
+                db.addLog("sys", "Remote command", "Remove all people: $n removed")
+            }
+            "restart" -> {
+                db.addLog("sys", "Remote command", "Restart")
+                scope.launch { delay(1500); if (!device.reboot()) restartApp() }
+            }
+            // The web app's "Sync users" runs on the gateway service, which then sends one of these per person
+            // instead of a sync_users message. They are taken as a sync request, once the burst has ended.
+            in PERSON_PUSH -> {
+                personPushSync?.cancel()
+                personPushSync = scope.launch { delay(PERSON_PUSH_QUIET_MS); db.addLog("sys", "Remote command", "Users changed on the gateway"); sync.syncUsers() }
+            }
+            else -> Log.i("Core", "cloud command not handled: ${c.name}")
+        }
+    }
+
     // ---------------------------------------------------------------- remote commands and settings actions
     private fun command(type: String, args: JSONObject): Pair<Boolean, String> = when (type) {
         "open_door" -> {
@@ -267,10 +314,20 @@ class TerminalCore(val app: Application) {
                 JSONObject().put("eventId", id).put("occurredAt", Instant.now().toString()).put("type", "door_opened_remote").put("doorOpened", ok).toString())
             ok to (if (ok) "Door opened" else "Relay refused the command")
         }
-        "resync" -> { settings.syncCursor = ""; if (settings.featureVersion.isNotBlank()) db.resetAllFacesToPending(); true to "Resync started" }
+        "resync" -> { settings.syncCursor = ""; if (settings.featureVersion.isNotBlank()) db.resetAllFacesToPending(); sync.syncUsers(); true to "Resync started" }
         "reboot" -> { scope.launch { delay(1500); device.reboot() }; true to "Rebooting" }
         "update_config" -> runCatching { api.fetchConfiguration(); true to "Configuration updated" }.getOrElse { false to (it.message ?: "failed") }
         else -> false to "Unknown command"
+    }
+
+    /** Starts the app again a second from now. Used when the board does not let the app reboot it. */
+    private fun restartApp() {
+        val launch = app.packageManager.getLaunchIntentForPackage(app.packageName) ?: return
+        launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        val pi = android.app.PendingIntent.getActivity(app, 0, launch, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_CANCEL_CURRENT)
+        (app.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager)
+            .set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 1000, pi)
+        android.os.Process.killProcess(android.os.Process.myPid())
     }
 
     /** Shows a result card without touching the door. Used by the debug build to check how each card looks. */
@@ -294,7 +351,17 @@ class TerminalCore(val app: Application) {
     fun onRecognitionChanged() { engine.applyAddFaceConfig() }
     fun reenrolAll() { db.resetAllFacesToPending(); engine.clearAll(); sync.syncNow() }
     fun saveConnection(gatewayId: String, server: String, serial: String) {
-        settings.gatewayId = gatewayId; settings.serverUrl = server; settings.deviceSerial = serial; settings.secretKey = ""
-        settings.syncCursor = ""; sync.syncNow()
+        val changed = gatewayId.trim() != settings.gatewayId || server.trim().trimEnd('/') != settings.serverUrl || serial.trim() != settings.deviceSerial
+        settings.gatewayId = gatewayId; settings.serverUrl = server; settings.deviceSerial = serial
+        if (!changed) return
+        // a different gateway has its own key and hub, so both are fetched again before the users and the cloud link
+        settings.secretKey = ""; settings.iotHost = ""; settings.syncCursor = ""
+        iot.restart(); sync.reloadConfiguration(); sync.syncUsers()
+    }
+
+    companion object {
+        /** Per-person messages the gateway service sends when users change; each burst leads to one users sync. */
+        val PERSON_PUSH = setOf("create_person", "merge_face", "delete_face", "assign_user")
+        const val PERSON_PUSH_QUIET_MS = 8_000L
     }
 }

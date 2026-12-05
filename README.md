@@ -3,6 +3,17 @@
 Android app for the HF RA08 face door terminal. Kotlin and Jetpack Compose, FacePass face engine, `smdt.jar` for the relay and board services.
 The design it follows is in `docs/ui-sketch.html`. The gateway calls it makes are described in `docs/GATEWAY_ENDPOINTS_SPEC.md`.
 
+## Cloud link (Azure IoT Hub)
+The terminal connects to IoT Hub as its own device, so the web app shows it as Connected and can send it commands.
+It needs nothing beyond the Gateway ID: `acu/configuration` returns the hub host (`host`) and the device key (`secretKey`, which the gateway service registers as the device's secondary key); the device id is the Gateway ID.
+It connects over MQTT on port 8883 and switches to WebSockets on port 443 if 8883 is blocked. Tokens are signed on the terminal and renewed every hour.
+
+Commands handled: `open_door` and `relay` open the door; `sync_users` fetches the users; `delete_person` removes the people it names; `empty_persons` removes everyone; `restart` reboots the board (or restarts the app if the board refuses).
+A door command that was waiting in the hub while the terminal was offline is not run.
+The gateway service's own "Sync users" sends per-person messages (`create_person`, `merge_face`, ...) instead of `sync_users`; the terminal takes each burst of these as one sync request.
+
+Users are fetched when the app starts, when a sync arrives from the cloud, and with "Sync users now" on the Connection page. Events are uploaded and photos enrolled in the background as before.
+
 ## Screens
 Loading, screensaver, scanning (live camera and result card) and PIN protected settings. Settings open on a grid of tiles (Connection, Users, Logs, Door, Recognition, Display, Device) and each tile opens its own section with a back arrow.
 To open settings, tap the gear at the top right of the scanning screen and enter the PIN. The default PIN is 1234. Change it on the Device tab.

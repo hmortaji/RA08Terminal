@@ -52,6 +52,7 @@ class GatewayApi(private val settings: Settings, private val device: DeviceInfo)
     fun fetchConfiguration(): String? {
         val r = json(call("GET", "${settings.serverUrl}/api/gateway/edge/acu/configuration?${ids()}", auth = false))
         r.optString("secretKey").takeIf { it.isNotBlank() }?.let { settings.secretKey = it }
+        r.optString("host").trim().takeIf { it.isNotBlank() && '/' !in it }?.let { settings.iotHost = it }
 
         // best effort: a gateway without this endpoint keeps the server as it is
         val edge = runCatching { json(call("GET", "${settings.serverUrl}/api/gateway/edge/configuration?gatewayId=${q(settings.gatewayId)}", auth = false)) }
