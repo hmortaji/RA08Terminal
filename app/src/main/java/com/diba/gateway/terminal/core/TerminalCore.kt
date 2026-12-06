@@ -47,10 +47,10 @@ class TerminalCore(val app: Application) {
     val photos = PhotoStore(app)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val sync = SyncManager(settings, db, engine, api, device, photos, { type, args -> command(type, args) }, { iot.restart() })
+    val sync: SyncManager = SyncManager(settings, db, engine, api, device, photos, { type, args -> command(type, args) }, { iot.restart() })
 
     /** Azure IoT Hub link: admin commands from the web app arrive here. */
-    val iot = IotLink(settings, { c -> scope.launch(Dispatchers.IO) { cloudCommand(c) } }, { sync.reloadConfiguration() },
+    val iot: IotLink = IotLink(settings, { c -> scope.launch(Dispatchers.IO) { cloudCommand(c) } }, { sync.reloadConfiguration() },
         { title, detail -> db.addLog("sys", title, detail) })
 
     private val _screen = MutableStateFlow(Screen.LOADING)
