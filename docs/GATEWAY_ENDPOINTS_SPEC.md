@@ -6,10 +6,11 @@ from the dev Mac).
 Decision from the product owner: the gateway sends **photo blob URIs**. The terminal downloads each
 photo and enrols the face embedding on the device. The gateway does not compute or send embeddings.
 
-Existing, already used by DibaIoTApp:
-`GET /api/gateway/edge/acu/configuration?gatewayId=&deviceSerial=` returns the Azure IoT Hub `clientId` and `secretKey`.
-The terminal calls it once to get the secret key and sends that key as a bearer token on the endpoints below.
-This is an assumption to confirm: the real service may expect IoT Hub messaging or another auth scheme.
+Existing in smart-gateway-service:
+`GET /api/gateway/edge/acu/configuration?gatewayId=&deviceSerial=` returns `clientId`, `secretKey`, `gatewayId`, `serial`,
+`environment`, `host` (the Azure IoT Hub host) and `config`. The terminal calls it on every start: it sends the secret key
+as a bearer token on the endpoints below and uses it, with `host` and the gateway id as device id, to connect to IoT Hub.
+DibaIoTApp does not call this endpoint: its IoT Hub host, device id and key are typed into its settings dialog.
 
 All endpoints are scoped by `gatewayId` and `deviceSerial`, use the same auth header as the
 configuration endpoint, and return JSON. Times are UTC ISO-8601.
@@ -157,6 +158,10 @@ with a `resync` command so every photo is enrolled again.
 1. Where are the photos stored, and can the service issue short-lived read links for them?
 2. Is there a stable per-photo version (ETag or hash) the sync can return?
 3. Is one ID per person used across all devices?
-4. Is there an existing command channel (see CLOUD_COMMANDS.md in DibaIoTApp) to join instead of a new heartbeat?
-5. Does the terminal authenticate with the same device key as DibaIoTApp?
+4. Is there an existing command channel to join instead of a new heartbeat?
+   Answered: yes, IoT Hub cloud-to-device messages `{"command": "...", "data": {...}}`. The terminal handles
+   open_door, relay, sync_users, delete_person, empty_persons and restart (see the README, Cloud link).
+5. Which device key does the terminal use for IoT Hub?
+   Answered: the gateway's `secretKey`, which the service registers as the device's secondary key; the device id is the
+   gateway id. DibaIoTApp instead uses a key typed into its settings.
 6. Roughly how many people per device? This sets sync batch size and first-sync time.

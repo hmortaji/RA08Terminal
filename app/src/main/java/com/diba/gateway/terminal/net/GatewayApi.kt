@@ -45,7 +45,7 @@ class GatewayApi(private val settings: Settings, private val device: DeviceInfo)
     private fun json(text: String) = if (text.isBlank()) JSONObject() else JSONObject(text)
 
     /**
-     * Same call DibaIoTApp makes. Stores the secret key it returns, then reads the gateway's api_endpoint
+     * Calls acu/configuration and stores the secret key and IoT Hub host it returns, then reads the gateway's api_endpoint
      * (GET /api/gateway/edge/configuration) and makes it the server for every later call.
      * Returns the new server when it changed, else null.
      */
