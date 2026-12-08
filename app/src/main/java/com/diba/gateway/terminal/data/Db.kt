@@ -108,6 +108,8 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 2) {
         readableDatabase.rawQuery("SELECT person_id FROM person", null).use { while (it.moveToNext()) l.add(it.getString(0)) }
     }
     @Synchronized fun deletePerson(personId: String) { writableDatabase.delete("person", "person_id=?", arrayOf(personId)) }
+    /** Factory reset: every person, face, rule and log row. */
+    @Synchronized fun clearEverything() { clearPeople(); writableDatabase.execSQL("DELETE FROM log") }
     @Synchronized fun clearPeople() { writableDatabase.execSQL("DELETE FROM person"); writableDatabase.execSQL("DELETE FROM face"); writableDatabase.execSQL("DELETE FROM rule") }
 
     /** Person for a face token seen by the camera. */
@@ -148,9 +150,16 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 2) {
             put("event_id", eventId); put("payload", payload); put("uploaded", if (eventId == null) 1 else 0); put("snapshot", snapshot)
         })
 
-    @Synchronized fun logs(filter: String, limit: Int = 100): List<LogRow> = ArrayList<LogRow>().also { l ->
-        val where = if (filter == "all") "" else "WHERE kind=?"
-        readableDatabase.rawQuery("SELECT id,ts,kind,title,detail,snapshot FROM log $where ORDER BY id DESC LIMIT $limit", if (filter == "all") null else arrayOf(filter)).use {
+    /** The newest log rows of one kind ("all" for every kind), whose title or detail contains [query] when it is not blank. */
+    @Synchronized fun logs(filter: String, limit: Int = 100, query: String = ""): List<LogRow> = ArrayList<LogRow>().also { l ->
+        val cond = ArrayList<String>(); val args = ArrayList<String>()
+        if (filter != "all") { cond.add("kind=?"); args.add(filter) }
+        if (query.isNotBlank()) {
+            val like = "%" + query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            cond.add("(title LIKE ? ESCAPE '\\' OR detail LIKE ? ESCAPE '\\')"); args.add(like); args.add(like)
+        }
+        val where = if (cond.isEmpty()) "" else "WHERE " + cond.joinToString(" AND ")
+        readableDatabase.rawQuery("SELECT id,ts,kind,title,detail,snapshot FROM log $where ORDER BY id DESC LIMIT $limit", args.toTypedArray().takeIf { it.isNotEmpty() }).use {
             while (it.moveToNext()) l.add(LogRow(it.getLong(0), it.getLong(1), it.getString(2), it.getString(3) ?: "", it.getString(4) ?: "", it.getString(5)))
         }
     }
