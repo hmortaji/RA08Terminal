@@ -86,6 +86,8 @@ class TerminalCore(val app: Application) {
     @Volatile private var lastActivity = System.currentTimeMillis()
     @Volatile private var faceSince = 0L
     @Volatile private var decided = false
+    /** Faces in the engine when the current face appeared. With none, there is nothing to match, so the answer is given at once. */
+    @Volatile private var enrolledAtFace = -1
     @Volatile private var lastGrantAt = 0L
     @Volatile private var lastDeniedAt = 0L
     private var started = false
@@ -205,7 +207,8 @@ class TerminalCore(val app: Application) {
             if (_screen.value == Screen.SCAN && !_faceInView.value && _scan.value == ScanUi.Idle &&
                 now - lastActivity > settings.saverSeconds * 1000L) setScreen(Screen.SAVER)
             // a face stayed in front of the camera without any decision
-            if (_faceInView.value && !decided && faceSince > 0 && now - faceSince > 5000 && _screen.value == Screen.SCAN) {
+            val giveUpMs = if (enrolledAtFace == 0) NO_FACES_REJECT_MS else NO_DECISION_REJECT_MS
+            if (_faceInView.value && !decided && faceSince > 0 && now - faceSince > giveUpMs && _screen.value == Screen.SCAN) {
                 decided = true; scope.launch(Dispatchers.IO) { rejected(false) }
             }
         }
@@ -216,7 +219,7 @@ class TerminalCore(val app: Application) {
         val now = System.currentTimeMillis()
         if (count > 0) {
             lastActivity = now
-            if (!_faceInView.value) { faceSince = now; decided = false }
+            if (!_faceInView.value) { faceSince = now; decided = false; enrolledAtFace = engine.faceCount() }
             _faceInView.value = true
             if (_screen.value == Screen.SAVER) setScreen(Screen.SCAN)
         } else if (_faceInView.value) {
@@ -386,5 +389,9 @@ class TerminalCore(val app: Application) {
         /** Per-person messages the gateway service sends when users change; each burst leads to one users sync. */
         val PERSON_PUSH = setOf("create_person", "merge_face", "delete_face", "assign_user")
         const val PERSON_PUSH_QUIET_MS = 8_000L
+        /** No faces are enrolled: say "Not recognised" after this long, once the person has settled in front of the camera. */
+        const val NO_FACES_REJECT_MS = 800L
+        /** Safety net when the engine gives no answer at all for a face in view. */
+        const val NO_DECISION_REJECT_MS = 3_000L
     }
 }
