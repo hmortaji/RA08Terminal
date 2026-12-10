@@ -942,7 +942,9 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     $$('[data-conn]').forEach(function(el){
       el.className='conn '+c;
       el.setAttribute('aria-label','Gateway '+d.label.toLowerCase()+', '+d.meta);
-      el.innerHTML='<i></i><span>'+d.label+'</span><small>'+d.meta+'</small>';
+      /* the screensaver and scanning pills show no round trip time; settings still do */
+      var bare=c==='online'&&el.closest('.saverstat,.scconn');
+      el.innerHTML='<i></i><span>'+d.label+'</span>'+(bare?'':'<small>'+d.meta+'</small>');
     });
     $('#st-conn').innerHTML='<i class="dot '+d.dot+'"></i>'+d.st;
     $('#st-ms').textContent=c==='online'?'38 ms':'—';

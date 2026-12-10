@@ -72,7 +72,6 @@ private const val MOVE_EVERY_MS = 5000L
 @Composable
 fun SaverScreen(core: TerminalCore) {
     val link by core.link.collectAsState()
-    val latency by core.latency.collectAsState()
     val (time, date) = rememberClock()
     val t = rememberInfiniteTransition(label = "saver")
     val breathe by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(2000), RepeatMode.Reverse), label = "breathe")
@@ -105,7 +104,8 @@ fun SaverScreen(core: TerminalCore) {
         }
 
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            ConnPill(link, latency, Modifier.alpha(0.8f))
+            // no round trip time here, as on the scanning screen; settings still show it
+            ConnPill(link, 0, Modifier.alpha(0.8f))
         }
         Column(Modifier.offset { pos ?: IntOffset.Zero }.onSizeChanged { block = it }
             .graphicsLayer { alpha = if (pos == null) 0f else fade.value }.width(IntrinsicSize.Max),
