@@ -19,7 +19,14 @@ import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
 /** Camera frames in, decisions out. Detection and matching run on their own threads so the screen stays smooth. */
-class Recognizer(private val engine: FaceEngine, private val settings: Settings, private val rotation: () -> Int, private val listener: Listener) {
+class Recognizer(
+    private val engine: FaceEngine, private val settings: Settings,
+    /** Rotation the face engine is told for each frame. */
+    private val rotation: () -> Int,
+    /** Rotation that turns a frame into the picture shown on screen, used for the log snapshot. */
+    private val uprightRotation: () -> Int,
+    private val listener: Listener
+) {
     interface Listener {
         fun onFaces(count: Int)
         fun onMatch(tokenHex: String, score: Float, trackId: Long)
@@ -74,7 +81,7 @@ class Recognizer(private val engine: FaceEngine, private val settings: Settings,
                 val rot = rotation()
                 val det = h.feedFrame(FacePassImage(buf, frameW, frameH, rot, FacePassImageType.NV21))
                 val count = det?.faceList?.size ?: 0
-                if (count > 0) keepSnapshot(buf, frameW, frameH, rot)
+                if (count > 0) keepSnapshot(buf, frameW, frameH, uprightRotation())
                 frameBusy = false
                 listener.onFaces(count)
                 if (det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > 500) {

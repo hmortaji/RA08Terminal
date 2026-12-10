@@ -21,6 +21,16 @@ class CameraSource(
     /** Degrees to turn the sensor image so it is upright. 90 on the RA08 in portrait, adjusted when the display is turned. */
     @Volatile var rotation = 90; private set
 
+    /** True when the opened camera reports itself as front facing. Android then mirrors the preview before turning it. */
+    @Volatile var frontFacing = false; private set
+
+    /**
+     * Degrees (clockwise) that turn a raw camera frame into the picture shown on screen, for snapshots.
+     * A back camera's preview is the frame turned by [rotation] (and mirrored by the view). A front camera's preview is
+     * mirrored by Android, turned by [rotation] and mirrored again by the view, which together turn it the other way.
+     */
+    val uprightRotation: Int get() = if (frontFacing) (360 - rotation) % 360 else rotation
+
     @Volatile var previewWidth = 1280; private set
     @Volatile var previewHeight = 720; private set
     @Volatile var opened = false; private set
@@ -65,9 +75,13 @@ class CameraSource(
         try {
             val n = Camera.getNumberOfCameras()
             if (n == 0) { error = "No camera found"; return }
+            // Camera.open takes a camera id, not a facing: this opens camera 0 whichever way it faces
             val c = try { Camera.open(Camera.CameraInfo.CAMERA_FACING_BACK) } catch (e: Exception) { Camera.open(0) }
+            val info = Camera.CameraInfo().also { runCatching { Camera.getCameraInfo(0, it) } }
+            frontFacing = info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT
             rotation = (90 - rotationProvider() + 360) % 360
             c.setDisplayOrientation(rotation)
+            Log.i(TAG, "camera 0 facing=${if (frontFacing) "front" else "back"} sensor=${info.orientation} display=$rotation snapshot=$uprightRotation")
             val p = c.parameters
             val size = pickSize(p.supportedPreviewSizes)
             p.setPreviewSize(size.width, size.height)

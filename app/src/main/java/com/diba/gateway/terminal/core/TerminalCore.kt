@@ -99,7 +99,7 @@ class TerminalCore(val app: Application) {
     private var started = false
     private val repeat = RepeatGuard()
 
-    private val recognizer = Recognizer(engine, settings, { camera.rotation }, object : Recognizer.Listener {
+    private val recognizer = Recognizer(engine, settings, { camera.rotation }, { camera.uprightRotation }, object : Recognizer.Listener {
         override fun onFaces(count: Int) = faces(count)
         override fun onMatch(tokenHex: String, score: Float, trackId: Long) { scope.launch(Dispatchers.IO) { matched(tokenHex, score) } }
         override fun onReject(liveness: Boolean, trackId: Long) { scope.launch(Dispatchers.IO) { rejected(liveness) } }
