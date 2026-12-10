@@ -1,5 +1,6 @@
 package com.diba.gateway.terminal.ui
 
+import com.diba.gateway.terminal.device.Sounds
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -40,13 +41,15 @@ fun PinScreen(correctPin: () -> String, onSuccess: () -> Unit, onCancel: () -> U
     val shake = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     fun press(k: String) {
+        Sounds.tap()
         if (k == "back") { entered = entered.dropLast(1); return }
         if (entered.length >= 8) return
         entered += k
         val pin = correctPin()
         if (entered.length >= pin.length) {
-            if (entered == pin) { scope.launch { delay(150); entered = ""; onSuccess() } }
+            if (entered == pin) { Sounds.current?.button(Sounds.Chime.PIN_OK); scope.launch { delay(150); entered = ""; onSuccess() } }
             else scope.launch {
+                Sounds.current?.button(Sounds.Chime.PIN_WRONG)
                 shake.animateTo(-8f, tween(60)); shake.animateTo(8f, tween(100)); shake.animateTo(-6f, tween(80)); shake.animateTo(0f, tween(60))
                 entered = ""
             }
@@ -73,7 +76,7 @@ fun PinScreen(correctPin: () -> String, onSuccess: () -> Unit, onCancel: () -> U
             }
         }
     }
-    @Composable fun cancel() = Txt("Cancel", Modifier.clickable { onCancel() }.padding(12.dp), size = 14, color = T.mute)
+    @Composable fun cancel() = Txt("Cancel", Modifier.clickable { Sounds.tap(); onCancel() }.padding(12.dp), size = 14, color = T.mute)
 
     BoxWithConstraints(Modifier.fillMaxSize().background(T.bg)) {
         if (maxHeight < 560.dp) {

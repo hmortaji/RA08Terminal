@@ -1,5 +1,6 @@
 package com.diba.gateway.terminal.ui
 
+import com.diba.gateway.terminal.device.Sounds
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -110,14 +111,14 @@ fun DButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, pr
     Box(
         modifier.height(if (small) 36.dp else 46.dp).clip(RoundedCornerShape(if (small) 10.dp else 12.dp)).background(bg)
             .border(1.dp, if (primary) Color.Transparent else T.line, RoundedCornerShape(if (small) 10.dp else 12.dp))
-            .clickable(onClick = onClick).padding(horizontal = if (small) 12.dp else 16.dp),
+            .clickable { Sounds.tap(); onClick() }.padding(horizontal = if (small) 12.dp else 16.dp),
         contentAlignment = Alignment.Center
     ) { Txt(text, size = if (small) 13 else 14, color = fg, weight = FontWeight.SemiBold) }
 }
 
 @Composable
 fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
-    Box(Modifier.clip(RoundedCornerShape(99.dp)).background(if (selected) T.brand else T.panel).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 7.dp)) {
+    Box(Modifier.clip(RoundedCornerShape(99.dp)).background(if (selected) T.brand else T.panel).clickable { Sounds.tap(); onClick() }.padding(horizontal = 12.dp, vertical = 7.dp)) {
         Txt(text, size = 12, color = if (selected) T.onBrand else T.fg, weight = FontWeight.SemiBold)
     }
 }
@@ -166,7 +167,7 @@ fun ToggleRow(title: String, sub: String?, checked: Boolean, onChange: (Boolean)
 fun Switch(checked: Boolean, onChange: (Boolean) -> Unit) {
     val x by animateDpAsState(if (checked) 23.dp else 3.dp, label = "sw")
     val bg by animateColorAsState(if (checked) T.ok else T.line, label = "swbg")
-    Box(Modifier.size(width = 50.dp, height = 30.dp).clip(CircleShape).background(bg).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onChange(!checked) }) {
+    Box(Modifier.size(width = 50.dp, height = 30.dp).clip(CircleShape).background(bg).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { Sounds.tap(); onChange(!checked) }) {
         Box(Modifier.offset(x = x, y = 3.dp).size(24.dp).clip(CircleShape).background(Color.White))
     }
 }

@@ -366,6 +366,10 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
         <button class="pill" data-c="reconnecting" aria-pressed="false">Reconnecting</button>
         <button class="pill" data-c="offline" aria-pressed="false">Offline</button>
       </div>
+      <div class="states" id="soundctl"><span class="lbl">Sketch sound</span>
+        <button class="pill" data-snd="on" aria-pressed="true">On</button>
+        <button class="pill" data-snd="off" aria-pressed="false">Off</button>
+      </div>
       <div class="states" id="roomctl"><span class="lbl">Room light</span>
         <button class="pill" data-room="bright" aria-pressed="true">Bright</button>
         <button class="pill" data-room="dark" aria-pressed="false">Dark</button>
@@ -581,7 +585,6 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
               <div class="card"><h4>Screen</h4>
                 <div class="field"><label for="d-br">Brightness</label><div class="rng"><input type="range" id="d-br" min="10" max="100" value="80"><output id="d-br-o">80%</output></div></div>
                 <div class="trow"><div class="t">Show name when access is granted</div><button class="sw" role="switch" aria-checked="true" aria-label="Show name"></button></div>
-                <div class="trow"><div class="t">Voice and sounds</div><button class="sw" role="switch" aria-checked="false" aria-label="Voice and sounds"></button></div>
                 <div class="field"><label for="d-lang">Language</label><select class="inp" id="d-lang"><option>English</option><option>Arabic</option></select></div>
               </div>
               <div class="card"><h4>Lights</h4>
@@ -592,6 +595,14 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
                 <p class="hint" id="l-lvl">Picture level with the white light off: <span class="lvl">112</span> (0 is black, 255 is white).</p>
                 <button class="dbtn pri" id="l-test">Test lights</button>
                 <div class="trow" style="min-height:0"><span style="font-size:12.5px;color:var(--d-mute)" id="l-msg">Green, red, then white, one second each.</span></div>
+              </div>
+              <div class="card"><h4>Sounds</h4>
+                <div class="trow"><div class="t">Result chimes<small>Rising for granted, falling for refused</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Result chimes" id="s-chime"></button></div>
+                <div class="trow"><div class="t">Voice prompts<small>Says the result, such as "Welcome, Jane"</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Voice prompts" id="s-voice"></button></div>
+                <div class="trow"><div class="t">Button sounds<small>A click for buttons, switches and PIN keys</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Button sounds" id="s-btn"></button></div>
+                <div class="field"><label for="s-vol">Volume</label><div class="rng"><input type="range" id="s-vol" min="0" max="100" step="5" value="70"><output id="s-vol-o">70%</output></div></div>
+                <button class="dbtn pri" id="s-test">Test sounds</button>
+                <p class="hint">Plays the granted, refused, warning and already recognised chimes, then says "Welcome". The terminal's own media volume also applies.</p>
               </div>
             </div>
 
@@ -634,6 +645,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
       <div><h3>One job on screen</h3><p>The scanning screen shows only the camera and the answer. The result card names the person and states what the door did, with a colour that reads from across the room.</p></div>
       <div><h3>Link status is always on screen</h3><p>A connection pill sits on the screensaver and the scanning screen at all times: green when online, amber while reconnecting, red when offline with the number of events queued. A missing link never blocks the door.</p></div>
       <div><h3>Settings stay out of the way</h3><p>There is no visible settings button for visitors. A PIN protects every section, and all controls are at least 44 px tall for gloved or hurried hands.</p></div>
+      <div><h3>Sounds carry the answer too</h3><p>A rising chime means the door is open, a falling one means it is not, a repeated note asks the person to check the card, and a soft note says they were already recognised. A short spoken prompt follows. Every control clicks so a press is never in doubt.</p></div>
       <div><h3>Lights repeat the answer</h3><p>The green light above the screen shows while access is granted and the red light for every other result, so the answer reads without looking at the panel. The white light comes on only when the room is dark and someone is there.</p></div>
       <div><h3>Failed photos are visible</h3><p>The Users section lists who could not be enrolled and why, so the problem is fixed by a new photo and not discovered at the door.</p></div>
     </div>
@@ -774,7 +786,35 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 6v8M12 18v.1"/></svg>',
     clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.5 2"/></svg>'
   };
-  var lastScan='idle', room='bright', testing=false;
+  var lastScan='idle', room='bright', testing=false, sketchSound=true, actx=null;
+  /* the same bell notes the app makes: [start s, Hz, decay s, loudness] */
+  var CHIMES={
+    ok:[[0,659.25,.45,1],[.11,830.61,.45,.9],[.22,987.77,.6,.9]],
+    bad:[[0,440,.22,1],[.17,349.23,.3,1]],
+    warn:[[0,587.33,.18,1],[.16,587.33,.25,1]],
+    repeat:[[0,783.99,.22,.5]],
+    tap:[[0,1760,.012,.35]],
+    pinok:[[0,1046.5,.12,.6],[.08,1567.98,.15,.6]],
+    pinbad:[[0,233.08,.06,.5],[0,246.94,.06,.5],[.13,233.08,.06,.5],[.13,246.94,.06,.5]]
+  };
+  function sw(id){var e=$(id);return !e||e.getAttribute('aria-checked')==='true'}
+  function chime(name){
+    if(!sketchSound)return;
+    if(name==='tap'||name==='pinok'||name==='pinbad'){if(!sw('#s-btn'))return}else if(!sw('#s-chime'))return;
+    try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}
+    var vol=(+$('#s-vol').value)/100*0.25, t0=actx.currentTime+.01;
+    CHIMES[name].forEach(function(n){
+      [[1,1],[2,.32],[3,.12],[4.16,.05]].forEach(function(h){
+        var o=actx.createOscillator(), g=actx.createGain(), st=t0+n[0], d=n[2]/h[0];
+        o.frequency.value=n[1]*h[0]; g.gain.setValueAtTime(0,st); g.gain.linearRampToValueAtTime(vol*n[3]*h[1],st+.006);
+        g.gain.exponentialRampToValueAtTime(.0001,st+.006+d*5); o.connect(g); g.connect(actx.destination); o.start(st); o.stop(st+.01+d*5);
+      });
+    });
+  }
+  function say(text,delay){
+    if(!sketchSound||!sw('#s-voice')||!window.speechSynthesis)return;
+    setTimeout(function(){speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(text);u.volume=(+$('#s-vol').value)/100;speechSynthesis.speak(u)},sw('#s-chime')?(delay||450):0);
+  }
   function ledSet(g,r,w){$('#led-g').classList.toggle('on',!!g);$('#led-r').classList.toggle('on',!!r);$('#led-w').classList.toggle('on',!!w)}
   /* green for granted, red for any other result, white when the room is dark and someone is at the terminal */
   function lights(){
@@ -796,6 +836,8 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     if(s==='live'){oc='warn';rc='warn';html='<div class="row"><span class="badge">'+icons.warn+'</span><div><h3>Look at the camera</h3><p>Please face the screen directly, without a photo or phone</p></div></div>'}
     o.className='oval '+oc; r.className='result '+rc; r.innerHTML=html;
     lastScan=s; lights();
+    var spoken={ok:'Welcome, Jane Doe',bad:'Not recognised',hours:'Outside your hours',live:'Look at the camera',repeat:'Already recognised'}[s];
+    if(spoken){chime({ok:'ok',bad:'bad',hours:'warn',live:'warn',repeat:'repeat'}[s]);say(spoken)}
     var v=$('#v-scan'); v.className='view on'+(oc?' '+oc:'');
     r.style.animation='none'; void r.offsetWidth; r.style.animation='rise .35s ease-out';
     var rp=$('#ripple'), bu=$('#burst'); rp.classList.remove('go'); bu.classList.remove('go'); void rp.offsetWidth;
@@ -827,6 +869,14 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   bind('#d-to','#d-to-o',function(v){return v+' s'});
   bind('#d-br','#d-br-o',function(v){return v+'%'});
   bind('#m-rep','#m-rep-o',function(v){return v==0?'Off':v+' s'});
+  bind('#s-vol','#s-vol-o',function(v){return v+'%'});
+  $$('#soundctl .pill').forEach(function(p){p.onclick=function(){
+    $$('#soundctl .pill').forEach(function(x){x.setAttribute('aria-pressed',String(x===p))});
+    sketchSound=p.dataset.snd==='on'; if(sketchSound)chime('tap');
+  }});
+  $('#s-test').onclick=function(){['ok','bad','warn','repeat'].forEach(function(c,i){setTimeout(function(){chime(c)},i*1300)});say('Welcome',4*1300)};
+  /* every control on the panel clicks */
+  $('#screen').addEventListener('click',function(e){if(e.target.closest('button,.sw,.hubbtn,.dbtn,.pill,.key'))chime('tap')},true);
   bind('#l-dark','#l-dark-o',function(v){return v});
   bind('#l-idle','#l-idle-o',function(v){return v==0?'Never':v+' s'});
   $$('#roomctl .pill').forEach(function(p){p.onclick=function(){
@@ -870,8 +920,8 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
         if(k==='<'){entered=entered.slice(0,-1)}else if(entered.length<4){entered+=k}
         $$('#dots i').forEach(function(d,i){d.classList.toggle('f',i<entered.length)});
         if(entered.length===4){
-          if(entered==='1234'){setTimeout(function(){$('#pin').classList.remove('on');entered='';$$('#dots i').forEach(function(d){d.classList.remove('f')})},180)}
-          else{var d=$('#dots');d.classList.add('shake');setTimeout(function(){d.classList.remove('shake');entered='';$$('#dots i').forEach(function(x){x.classList.remove('f')})},400)}
+          if(entered==='1234'){chime('pinok');setTimeout(function(){$('#pin').classList.remove('on');entered='';$$('#dots i').forEach(function(d){d.classList.remove('f')})},180)}
+          else{chime('pinbad');var d=$('#dots');d.classList.add('shake');setTimeout(function(){d.classList.remove('shake');entered='';$$('#dots i').forEach(function(x){x.classList.remove('f')})},400)}
         }
       };
       pad.appendChild(b);

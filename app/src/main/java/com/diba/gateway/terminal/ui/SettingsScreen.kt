@@ -1,5 +1,6 @@
 package com.diba.gateway.terminal.ui
 
+import com.diba.gateway.terminal.device.Sounds
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
@@ -80,7 +81,7 @@ fun SettingsScreen(core: TerminalCore, startSection: String? = null, onClose: ()
                     if (section == null) {
                         DibaMark(Modifier.size(width = 22.dp, height = 29.dp)); Txt("Settings", size = 19, weight = FontWeight.Bold)
                     } else {
-                        Box(Modifier.offset(x = (-10).dp).size(44.dp).clip(RoundedCornerShape(12.dp)).clickable { section = null }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.offset(x = (-10).dp).size(44.dp).clip(RoundedCornerShape(12.dp)).clickable { Sounds.tap(); section = null }, contentAlignment = Alignment.Center) {
                             LineIcon(BACK, T.fg, 22.dp)
                         }
                         Txt(SECTIONS.first { it.first == section }.second, Modifier.offset(x = (-10).dp), size = 19, weight = FontWeight.Bold)
@@ -153,7 +154,7 @@ private fun HubTile(icon: String, title: String, sub: String, modifier: Modifier
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(T.brand.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) { LineIcon(icon, T.brand, 22.dp) }
     }
     if (wide) {
-        Row(modifier.fillMaxWidth().clip(shape).background(T.bg2).border(1.dp, T.line, shape).clickable(onClick = onClick).padding(14.dp),
+        Row(modifier.fillMaxWidth().clip(shape).background(T.bg2).border(1.dp, T.line, shape).clickable { Sounds.tap(); onClick() }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             iconBox()
             Column(Modifier.weight(1f)) { Txt(title, size = 15, weight = FontWeight.Bold); Txt(sub, size = 12, color = T.mute, mono = mono, maxLines = 1) }
@@ -161,7 +162,7 @@ private fun HubTile(icon: String, title: String, sub: String, modifier: Modifier
             LineIcon(CHEVRON, T.mute, 18.dp)
         }
     } else {
-        Box(modifier.heightIn(min = 118.dp).clip(shape).background(T.bg2).border(1.dp, T.line, shape).clickable(onClick = onClick).padding(14.dp)) {
+        Box(modifier.heightIn(min = 118.dp).clip(shape).background(T.bg2).border(1.dp, T.line, shape).clickable { Sounds.tap(); onClick() }.padding(14.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 iconBox()
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { Txt(title, size = 15, weight = FontWeight.Bold); Txt(sub, size = 12, color = T.mute) }
@@ -418,6 +419,24 @@ private fun DisplayTab(core: TerminalCore) {
         Field("Door name shown on screen", door, { door = it; s.doorName = it })
     }
     LightsCard(core)
+    SoundsCard(core)
+}
+
+@Composable
+private fun SoundsCard(core: TerminalCore) {
+    val s = core.settings
+    var chimes by remember { mutableStateOf(s.resultChimes) }
+    var voice by remember { mutableStateOf(s.voicePrompts) }
+    var buttons by remember { mutableStateOf(s.buttonSounds) }
+    var vol by remember { mutableStateOf(s.soundVolume) }
+    Card("Sounds") {
+        ToggleRow("Result chimes", "Rising for granted, falling for refused", chimes) { chimes = it; s.resultChimes = it }
+        ToggleRow("Voice prompts", if (core.sounds.voiceReady) "Says the result, such as \"Welcome, Jane\"" else "No text to speech voice on this terminal", voice) { voice = it; s.voicePrompts = it }
+        ToggleRow("Button sounds", "A click for buttons, switches and PIN keys", buttons) { buttons = it; s.buttonSounds = it }
+        SliderRow("Volume", vol, 0..100, { vol = it; s.soundVolume = it }, { "$it%" }, step = 5)
+        DButton("Test sounds", { core.sounds.test() }, primary = true)
+        Txt("Plays the granted, refused, warning and already recognised chimes, then says \"Welcome\". The terminal's own media volume also applies.", size = 12, color = T.mute)
+    }
 }
 
 @Composable

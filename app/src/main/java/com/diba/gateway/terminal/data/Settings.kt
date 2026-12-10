@@ -50,6 +50,14 @@ class Settings(private val ctx: Context) {
     var brightness: Int get() = i("brightness", 80); set(v) = put("brightness", v.coerceIn(10, 100))
     var showName: Boolean get() = b("showName", true); set(v) = put("showName", v)
 
+    /** Chime for each access result. */
+    var resultChimes: Boolean get() = b("resultChimes", true); set(v) = put("resultChimes", v)
+    /** Spoken prompt for each access result, when the terminal has a text to speech voice. */
+    var voicePrompts: Boolean get() = b("voicePrompts", true); set(v) = put("voicePrompts", v)
+    /** Click for buttons, switches and PIN keys. */
+    var buttonSounds: Boolean get() = b("buttonSounds", true); set(v) = put("buttonSounds", v)
+    var soundVolume: Int get() = i("soundVolume", 70); set(v) = put("soundVolume", v.coerceIn(0, 100))
+
     /** Green light when access is granted, red for every other result. */
     var statusLights: Boolean get() = b("statusLights", true); set(v) = put("statusLights", v)
     /** White light when the camera picture is dark. */

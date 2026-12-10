@@ -17,6 +17,7 @@ import com.diba.gateway.terminal.device.DarkDetector
 import com.diba.gateway.terminal.device.DeviceInfo
 import com.diba.gateway.terminal.device.Door
 import com.diba.gateway.terminal.device.Leds
+import com.diba.gateway.terminal.device.Sounds
 import com.diba.gateway.terminal.face.CameraSource
 import com.diba.gateway.terminal.face.FaceEngine
 import com.diba.gateway.terminal.face.Recognizer
@@ -46,6 +47,7 @@ class TerminalCore(val app: Application) {
     val device = DeviceInfo(app, settings)
     val door = Door(app)
     val leds = Leds(app)
+    val sounds = Sounds(app, settings)
     val engine = FaceEngine(app, settings)
     val api = GatewayApi(settings, device)
     val photos = PhotoStore(app)
@@ -120,7 +122,7 @@ class TerminalCore(val app: Application) {
         started = true
         scope.launch(Dispatchers.IO) { runBoot() }
         scope.launch { ticker() }
-        scope.launch { _scan.collect { showStatusLight(it) } }
+        scope.launch { _scan.collect { showStatusLight(it); announce(it) } }
     }
 
     private fun step(i: Int, state: StepState, value: String = "") {
@@ -220,6 +222,17 @@ class TerminalCore(val app: Application) {
             if (_faceInView.value && !decided && faceSince > 0 && now - faceSince > 5000 && _screen.value == Screen.SCAN) {
                 decided = true; scope.launch(Dispatchers.IO) { rejected(false) }
             }
+        }
+    }
+
+    // ---------------------------------------------------------------- sounds
+    /** A chime and a spoken prompt for each new result card. */
+    private fun announce(s: ScanUi) {
+        when (s) {
+            is ScanUi.Granted -> sounds.result(Sounds.Chime.GRANTED, if (s.showName) "Welcome, ${s.name}" else "Welcome")
+            is ScanUi.Denied -> sounds.result(if (s.warning) Sounds.Chime.WARNING else Sounds.Chime.DENIED, s.title)
+            is ScanUi.Repeat -> sounds.result(Sounds.Chime.REPEAT, "Already recognised")
+            ScanUi.Idle -> {}
         }
     }
 
@@ -397,6 +410,7 @@ class TerminalCore(val app: Application) {
     private fun command(type: String, args: JSONObject): Pair<Boolean, String> = when (type) {
         "open_door" -> {
             val ok = door.open(args.optInt("durationSeconds", settings.relaySeconds))
+            if (ok) sounds.result(Sounds.Chime.GRANTED, null)
             val id = UUID.randomUUID().toString()
             db.addLog("sys", "Remote command", "Open door by admin")
             db.addLog("ok", "Admin", "Door opened from the gateway", id,

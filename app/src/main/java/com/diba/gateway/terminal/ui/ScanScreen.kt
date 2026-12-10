@@ -1,5 +1,6 @@
 package com.diba.gateway.terminal.ui
 
+import com.diba.gateway.terminal.device.Sounds
 import android.view.TextureView
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -211,7 +212,7 @@ private fun DrawScope.brackets(l: Float, t: Float, w: Float, h: Float, c: Color)
 /** Opens the PIN pad. The PIN, not hiding the button, is what protects the settings. */
 @Composable
 private fun SettingsButton(onOpen: () -> Unit) {
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onOpen), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable { Sounds.tap(); onOpen() }, contentAlignment = Alignment.Center) {
         LineIcon(Svg.GEAR, Color(0xFFDCEBEF), 22.dp)
     }
 }
