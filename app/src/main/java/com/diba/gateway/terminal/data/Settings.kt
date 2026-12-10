@@ -62,6 +62,8 @@ class Settings(private val ctx: Context) {
     var resultChimes: Boolean get() = b("resultChimes", true); set(v) = put("resultChimes", v)
     /** Spoken prompt for each access result, when the terminal has a text to speech voice. */
     var voicePrompts: Boolean get() = b("voicePrompts", true); set(v) = put("voicePrompts", v)
+    /** Three rising notes once when the app starts. */
+    var startupSound: Boolean get() = b("startupSound", true); set(v) = put("startupSound", v)
     /** Click for buttons, switches and PIN keys. */
     var buttonSounds: Boolean get() = b("buttonSounds", true); set(v) = put("buttonSounds", v)
     var soundVolume: Int get() = i("soundVolume", 70); set(v) = put("soundVolume", v.coerceIn(0, 100))

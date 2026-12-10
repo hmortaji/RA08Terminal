@@ -610,6 +610,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
                 <div class="trow"><div class="t">Result chimes<small>Rising for granted, falling for refused</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Result chimes" id="s-chime"></button></div>
                 <div class="trow"><div class="t">Voice prompts<small>Says the result, such as "Welcome, Jane"</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Voice prompts" id="s-voice"></button></div>
                 <div class="trow"><div class="t">Button sounds<small>A click for buttons, switches and PIN keys</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Button sounds" id="s-btn"></button></div>
+                <div class="trow"><div class="t">Startup sound<small>Three rising notes when the app starts</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Startup sound" id="s-start"></button></div>
                 <div class="field"><label for="s-vol">Speaker volume</label><div class="rng"><input type="range" id="s-vol" min="0" max="100" step="5" value="70"><output id="s-vol-o">70%</output></div></div>
                 <button class="dbtn pri" id="s-test">Test sounds</button>
                 <p class="hint">Plays the granted, refused, warning and already recognised chimes, then says "Welcome". Speaker volume sets the terminal's own media volume, so 100% is as loud as the speaker goes.</p>
@@ -668,7 +669,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   var views={loading:$('#v-loading'),saver:$('#v-saver'),scan:$('#v-scan'),settings:$('#v-settings')};
   var current='loading', timers=[];
   var caps={
-    loading:'Shown at power on. Each check ticks off as it completes. A slow gateway does not hold up the door.',
+    loading:'Shown at power on, with the startup sound (it can be switched off under Display, Sounds). Each check ticks off as it completes. A slow gateway does not hold up the door.',
     saver:'Near-black to protect the panel. The Diba logo and clock move to a new random place every 5 seconds. The gateway link stays visible top left. Any touch or a face wakes the terminal.',
     scan:'Live camera with an oval guide. The date sits above the clock. The Gateway pill shows the link to the gateway, and the Wi-Fi icon in front of the date shows the internet; pick Off under Internet to see it struck through. The card at the bottom is the decision, and the lights above the screen repeat it: green for granted, red for anything else. Pick Dark under Room light to see the white light. The gear is hidden on the real device.',
     settings:'Hub and spoke. The hub shows a large button per section with its current state. Each button opens its own page with a back arrow to the hub.'
@@ -697,7 +698,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     $('#pin').classList.remove('on');
     $('#connctl').hidden=(name==='loading');
     buildStates(name);
-    if(name==='loading')runLoading();
+    if(name==='loading'){runLoading();chime('startup')}
     if(name==='scan')setScan(state||'idle');
     if(name==='settings'){ showHub(); if(state==='pin'){showPin()} else {$('#pin').classList.remove('on')} }
     lights(); fit();
@@ -805,12 +806,15 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     repeat:[[0,783.99,.22,.5]],
     tap:[[0,1760,.012,.35]],
     pinok:[[0,1046.5,.12,.6],[.08,1567.98,.15,.6]],
-    pinbad:[[0,233.08,.06,.5],[0,246.94,.06,.5],[.13,233.08,.06,.5],[.13,246.94,.06,.5]]
+    pinbad:[[0,233.08,.06,.5],[0,246.94,.06,.5],[.13,233.08,.06,.5],[.13,246.94,.06,.5]],
+    /* close to the app's startup sound: G, D, G rising, over a low G, with a soft B to make it major */
+    startup:[[0,98,.6,.5],[0,392,.35,.8],[.16,587.33,.35,.85],[.32,783.99,.9,1],[.32,493.88,.6,.3]]
   };
   function sw(id){var e=$(id);return !e||e.getAttribute('aria-checked')==='true'}
   function chime(name){
     if(!sketchSound)return;
-    if(name==='tap'||name==='pinok'||name==='pinbad'){if(!sw('#s-btn'))return}else if(!sw('#s-chime'))return;
+    if(name==='startup'){if(!sw('#s-start'))return}
+    else if(name==='tap'||name==='pinok'||name==='pinbad'){if(!sw('#s-btn'))return}else if(!sw('#s-chime'))return;
     try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){return}
     var vol=(+$('#s-vol').value)/100*0.25, t0=actx.currentTime+.01;
     CHIMES[name].forEach(function(n){

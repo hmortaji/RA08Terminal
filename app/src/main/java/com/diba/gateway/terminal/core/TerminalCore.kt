@@ -133,6 +133,7 @@ class TerminalCore(val app: Application) {
     @Synchronized fun boot() {
         if (started) return
         started = true
+        sounds.startup()
         scope.launch(Dispatchers.IO) { runBoot() }
         scope.launch { ticker() }
         scope.launch { _scan.collect { showStatusLight(it); announce(it) } }

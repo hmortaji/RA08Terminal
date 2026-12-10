@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.util.Log
+import com.diba.gateway.terminal.R
 import com.diba.gateway.terminal.data.Settings
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -20,8 +21,9 @@ import kotlin.math.sin
 
 /**
  * Chimes for access results and button taps, and spoken prompts through Android's text to speech when the
- * terminal has a voice installed. The chimes are made here as short WAV files the first time the app starts,
- * so the app carries no sound files.
+ * terminal has a voice installed. The chimes are made here as short WAV files the first time the app starts.
+ * The one sound file the app carries is the startup sound (res/raw/startup.wav), three notes rising from low to
+ * high that play once when the app starts.
  */
 class Sounds(ctx: Context, private val settings: Settings) {
     enum class Chime { GRANTED, DENIED, WARNING, REPEAT, TAP, PIN_OK, PIN_WRONG }
@@ -102,6 +104,9 @@ class Sounds(ctx: Context, private val settings: Settings) {
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     ).build()
     private val ids = HashMap<Chime, Int>()
+    private var startupId = 0
+    private var startupLoaded = false
+    private var startupWanted = false
     private var tts: TextToSpeech? = null
 
     /** True once a text to speech voice is ready. Stays false on terminals without one. */
@@ -110,6 +115,15 @@ class Sounds(ctx: Context, private val settings: Settings) {
     init {
         current = this
         applyVolume()
+        pool.setOnLoadCompleteListener { _, id, status ->
+            val play = synchronized(ids) {
+                if (id != startupId) return@synchronized false
+                startupLoaded = status == 0
+                (startupLoaded && startupWanted).also { startupWanted = false }
+            }
+            if (play) playId(id)
+        }
+        synchronized(ids) { startupId = runCatching { pool.load(app, R.raw.startup, 1) }.getOrDefault(0) }
         Thread({ loadChimes() }, "sounds").start()
         tts = runCatching {
             TextToSpeech(app) { status ->
@@ -151,8 +165,27 @@ class Sounds(ctx: Context, private val settings: Settings) {
 
     private fun play(c: Chime) {
         val id = synchronized(ids) { ids[c] } ?: return
+        playId(id)
+    }
+
+    private fun playId(id: Int) {
         val v = volume
         if (v > 0f) pool.play(id, v, v, 1, 0, 1f)
+    }
+
+    /** The startup sound, when switched on. Plays as soon as it has loaded if it is not ready yet. */
+    fun startup() {
+        if (!settings.startupSound) return
+        val id = synchronized(ids) {
+            if (startupLoaded) startupId else { startupWanted = true; 0 }
+        }
+        if (id != 0) playId(id)
+    }
+
+    /** Plays the startup sound for the settings screen, whatever the switch says. */
+    fun testStartup() {
+        val id = synchronized(ids) { if (startupLoaded) startupId else 0 }
+        if (id != 0) playId(id)
     }
 
     /** Button and PIN key sounds, when switched on. */
