@@ -415,6 +415,38 @@ private fun DisplayTab(core: TerminalCore) {
         ToggleRow("Show name when access is granted", null, name) { name = it; s.showName = it }
         Field("Door name shown on screen", door, { door = it; s.doorName = it })
     }
+    LightsCard(core)
+}
+
+@Composable
+private fun LightsCard(core: TerminalCore) {
+    val s = core.settings
+    var status by remember { mutableStateOf(s.statusLights) }
+    var white by remember { mutableStateOf(s.whiteLight) }
+    var level by remember { mutableStateOf(s.darkLevel) }
+    var msg by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
+    val room by core.lightLevel.collectAsState()
+    val scope = rememberCoroutineScope()
+    Card("Lights") {
+        ToggleRow("Status light", "Green when access is granted, red otherwise", status) { status = it; s.statusLights = it; core.applyLights() }
+        ToggleRow("White light when it is dark", "Lights the face so it can be recognised", white) { white = it; s.whiteLight = it; core.applyLights() }
+        SliderRow("Turn white light on below", level, 5..150, { level = it; s.darkLevel = it; core.applyLights() }, step = 5)
+        Txt(if (!white) "Switch on the white light to measure the picture level."
+            else if (room < 0) "Measuring the picture level…"
+            else "Picture level with the white light off: $room (0 is black, 255 is white).", size = 12, color = T.mute)
+        DButton(if (testing) "Testing…" else "Test lights", {
+            if (testing) return@DButton
+            testing = true; msg = "Green, red, then white, one second each."
+            scope.launch {
+                val refused = core.testLights()
+                testing = false
+                msg = if (refused.isEmpty()) "The board accepted all three lights."
+                      else "The board refused: " + refused.joinToString { it.name.lowercase() } + "."
+            }
+        }, primary = true)
+        if (msg.isNotEmpty()) Txt(msg, size = 12, color = T.mute)
+    }
 }
 
 @Composable

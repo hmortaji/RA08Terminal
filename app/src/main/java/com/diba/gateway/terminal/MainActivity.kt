@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() { super.onResume(); hideBars(); core.applyKiosk(); if (hasCamera()) core.camera.start() }
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) { super.onConfigurationChanged(newConfig); core.camera.restart() }
-    override fun onPause() { core.camera.stop(); super.onPause() }
+    override fun onPause() { core.camera.stop(); core.lightsOff(); super.onPause() }
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideBars() }
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean { core.touch(); return super.dispatchTouchEvent(ev) }
 }

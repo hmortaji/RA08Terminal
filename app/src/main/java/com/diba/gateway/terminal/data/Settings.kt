@@ -48,6 +48,13 @@ class Settings(private val ctx: Context) {
     var brightness: Int get() = i("brightness", 80); set(v) = put("brightness", v.coerceIn(10, 100))
     var showName: Boolean get() = b("showName", true); set(v) = put("showName", v)
 
+    /** Green light when access is granted, red for every other result. */
+    var statusLights: Boolean get() = b("statusLights", true); set(v) = put("statusLights", v)
+    /** White light when the camera picture is dark. */
+    var whiteLight: Boolean get() = b("whiteLight", true); set(v) = put("whiteLight", v)
+    /** Camera picture level (0 black to 255 white) below which the white light comes on. */
+    var darkLevel: Int get() = i("darkLevel", 50); set(v) = put("darkLevel", v.coerceIn(5, 150))
+
     var startAtBoot: Boolean get() = b("startAtBoot", true); set(v) = put("startAtBoot", v)
     var lockToApp: Boolean get() = b("lockToApp", true); set(v) = put("lockToApp", v)
     var pin: String get() = s("pin", "1234"); set(v) = put("pin", v)

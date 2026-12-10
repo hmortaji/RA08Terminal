@@ -12,8 +12,10 @@ import com.diba.gateway.terminal.data.ScanUi
 import com.diba.gateway.terminal.data.Screen
 import com.diba.gateway.terminal.data.Settings
 import com.diba.gateway.terminal.data.StepState
+import com.diba.gateway.terminal.device.DarkDetector
 import com.diba.gateway.terminal.device.DeviceInfo
 import com.diba.gateway.terminal.device.Door
+import com.diba.gateway.terminal.device.Leds
 import com.diba.gateway.terminal.face.CameraSource
 import com.diba.gateway.terminal.face.FaceEngine
 import com.diba.gateway.terminal.face.Recognizer
@@ -42,6 +44,7 @@ class TerminalCore(val app: Application) {
     val db = Db(app)
     val device = DeviceInfo(app, settings)
     val door = Door(app)
+    val leds = Leds(app)
     val engine = FaceEngine(app, settings)
     val api = GatewayApi(settings, device)
     val photos = PhotoStore(app)
@@ -72,6 +75,12 @@ class TerminalCore(val app: Application) {
     val engineProblem: StateFlow<String?> = _engineProblem
     private val _brightness = MutableStateFlow(settings.brightness)
     val brightness: StateFlow<Int> = _brightness
+    /** Camera picture level (0 to 255) last measured with the white light off; -1 before the first. */
+    private val _lightLevel = MutableStateFlow(-1)
+    val lightLevel: StateFlow<Int> = _lightLevel
+    private val dark = DarkDetector(settings.darkLevel)
+    @Volatile private var lastLevelAt = 0L
+    @Volatile private var lightTest = false
     private val _lock = MutableStateFlow(settings.lockToApp)
     val lock: StateFlow<Boolean> = _lock
 
@@ -93,7 +102,7 @@ class TerminalCore(val app: Application) {
         override fun onMatch(tokenHex: String, score: Float, trackId: Long) { scope.launch(Dispatchers.IO) { matched(tokenHex, score) } }
         override fun onReject(liveness: Boolean, trackId: Long) { scope.launch(Dispatchers.IO) { rejected(liveness) } }
     })
-    val camera: CameraSource = CameraSource({ displayDegrees() }) { data, w, h -> recognizer.offerFrame(data, w, h) }
+    val camera: CameraSource = CameraSource({ displayDegrees() }) { data, w, h -> recognizer.offerFrame(data, w, h); measureLight(data, w, h) }
 
     @Suppress("DEPRECATION")
     private fun displayDegrees(): Int {
@@ -107,6 +116,7 @@ class TerminalCore(val app: Application) {
         started = true
         scope.launch(Dispatchers.IO) { runBoot() }
         scope.launch { ticker() }
+        scope.launch { _scan.collect { showStatusLight(it) } }
     }
 
     private fun step(i: Int, state: StepState, value: String = "") {
@@ -192,6 +202,7 @@ class TerminalCore(val app: Application) {
         while (true) {
             delay(250)
             val now = System.currentTimeMillis()
+            if (!lightTest) synchronized(dark) { leds.set(Leds.Color.WHITE, settings.whiteLight && dark.tick(now)) }
             when (val s = _scan.value) {
                 is ScanUi.Granted -> if (now - s.at > (s.seconds * 1000L + 1500)) _scan.value = ScanUi.Idle
                 is ScanUi.Denied -> if (now - s.at > 3500) _scan.value = ScanUi.Idle
@@ -205,6 +216,57 @@ class TerminalCore(val app: Application) {
             }
         }
     }
+
+    // ---------------------------------------------------------------- lights
+    private fun showStatusLight(s: ScanUi) {
+        if (lightTest) return
+        leds.status(if (!settings.statusLights) null else when (s) { is ScanUi.Granted -> true; is ScanUi.Denied -> false; else -> null })
+    }
+
+    /** Measures the camera picture about four times a second and switches the white light when the room is dark. */
+    private fun measureLight(data: ByteArray, w: Int, h: Int) {
+        val now = System.currentTimeMillis()
+        if (now - lastLevelAt < 250) return
+        lastLevelAt = now
+        if (!settings.whiteLight || lightTest) return
+        val level = DarkDetector.levelOf(data, w, h)
+        val busy = _faceInView.value || _scan.value != ScanUi.Idle
+        val on = synchronized(dark) {
+            dark.darkLevel = settings.darkLevel
+            dark.sample(level, now, busy).also { _lightLevel.value = dark.roomLevel }
+        }
+        leds.set(Leds.Color.WHITE, on)
+    }
+
+    /** Switching the white light on or off in settings starts measuring the room again. */
+    fun applyLights() {
+        val now = System.currentTimeMillis()
+        synchronized(dark) { dark.darkLevel = settings.darkLevel; if (!settings.whiteLight) dark.reset(now) }
+        if (!settings.whiteLight) leds.set(Leds.Color.WHITE, false)
+        showStatusLight(_scan.value)
+    }
+
+    /** Lights green, red and white one after another for a second each. Returns the colours the board refused. */
+    suspend fun testLights(): List<Leds.Color> {
+        lightTest = true
+        val refused = mutableListOf<Leds.Color>()
+        try {
+            leds.allOff()
+            for (c in Leds.Color.values()) {
+                if (!leds.set(c, true, force = true)) refused += c
+                delay(1000)
+                leds.set(c, false, force = true)
+            }
+        } finally {
+            lightTest = false
+            synchronized(dark) { if (dark.lightOn && settings.whiteLight) leds.set(Leds.Color.WHITE, true, force = true) }
+            showStatusLight(_scan.value)
+        }
+        return refused
+    }
+
+    /** The app went to the background: the camera stops, so no light should stay on. */
+    fun lightsOff() { synchronized(dark) { dark.reset(System.currentTimeMillis()) }; leds.allOff() }
 
     // ---------------------------------------------------------------- face decisions
     private fun faces(count: Int) {
