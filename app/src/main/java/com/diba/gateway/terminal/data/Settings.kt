@@ -36,8 +36,8 @@ class Settings(private val ctx: Context) {
     var tamperAlarm: Boolean get() = b("tamperAlarm", false); set(v) = put("tamperAlarm", v)
     var wiegandOut: Boolean get() = b("wiegandOut", false); set(v) = put("wiegandOut", v)
 
-    var matchThreshold: Int get() = i("matchThreshold", 65); set(v) = put("matchThreshold", v)
-    var minFace: Int get() = i("minFace", 40); set(v) = put("minFace", v)
+    var matchThreshold: Int get() = i("matchThreshold", 80); set(v) = put("matchThreshold", v)
+    var minFace: Int get() = i("minFace", 150); set(v) = put("minFace", v)
     var liveness: Boolean get() = b("liveness", true); set(v) = put("liveness", v)
     var livenessThreshold: Int get() = i("livenessThreshold", 65); set(v) = put("livenessThreshold", v)
     var rejectBlur: Boolean get() = b("rejectBlur", true); set(v) = put("rejectBlur", v)
