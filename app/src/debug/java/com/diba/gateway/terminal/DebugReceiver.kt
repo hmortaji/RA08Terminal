@@ -14,6 +14,7 @@ class DebugReceiver : BroadcastReceiver() {
             "ok" -> ScanUi.Granted("Jane Doe", 82, core.settings.relaySeconds, now, true)
             "bad" -> ScanUi.Denied("Not recognised", "Ask reception to add or update your photo", false, now)
             "hours" -> ScanUi.Denied("Outside your hours", "Maria Kovac", true, now)
+            "repeat" -> ScanUi.Repeat("debug", "Jane Doe", true, now + 8_000, now)
             "live" -> ScanUi.Denied("Look at the camera", "Face the screen directly, without a photo or phone", true, now)
             else -> ScanUi.Idle
         })

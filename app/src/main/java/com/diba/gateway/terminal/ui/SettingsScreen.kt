@@ -69,8 +69,8 @@ private const val BACK = "M15 6l-6 6 6 6"
 
 /** Settings home is a grid of tiles. Each tile opens one section, and the back arrow returns to the grid. */
 @Composable
-fun SettingsScreen(core: TerminalCore, onClose: () -> Unit) {
-    var section by rememberSaveable { mutableStateOf<String?>(null) }
+fun SettingsScreen(core: TerminalCore, startSection: String? = null, onClose: () -> Unit) {
+    var section by rememberSaveable { mutableStateOf(startSection) }
     BackHandler(enabled = section != null) { section = null }
 
     Box(Modifier.fillMaxSize().background(T.bg)) {

@@ -50,7 +50,8 @@ private fun Screens(core: TerminalCore) {
                 Screen.SAVER -> SaverScreen(core)
                 // settings hold a lot of text, so on a wide, short screen they are drawn smaller to keep more rows in view
                 Screen.SETTINGS -> CompositionLocalProvider(LocalDensity provides if (wide) Density(density.density * 0.78f, density.fontScale) else density) {
-                    SettingsScreen(core) { core.setScreen(Screen.SCAN) }
+                    // not set up yet: open straight on Connection
+                    SettingsScreen(core, if (core.settings.isConfigured) null else "conn") { core.setScreen(Screen.SCAN) }
                 }
             }
         }

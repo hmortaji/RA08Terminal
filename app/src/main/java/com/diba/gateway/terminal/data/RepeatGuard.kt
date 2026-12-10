@@ -15,6 +15,10 @@ class RepeatGuard {
         return now - at in 0 until seconds * 1000L
     }
 
+    /** When the repeat time for [personId] ends, or 0 if it is not waiting. */
+    @Synchronized
+    fun until(personId: String, seconds: Int): Long = last[personId]?.let { it + seconds * 1000L } ?: 0L
+
     /** Records a result for [personId] and forgets people whose wait ran out long ago. */
     @Synchronized
     fun record(personId: String, now: Long) {

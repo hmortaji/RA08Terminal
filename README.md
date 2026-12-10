@@ -19,6 +19,7 @@ Loading, screensaver, scanning (live camera and result card) and PIN protected s
 To open settings, tap the gear at the top right of the scanning screen and enter the PIN. The default PIN is 1234. Change it on the Device tab.
 
 ## First setup on a terminal
+While no Gateway ID is set, the app opens on Settings, Connection when it has finished loading, without asking for the PIN, instead of the scanning screen.
 1. Install the APK (see below) and open the app. Allow the camera when asked.
 2. Tap the gear, enter the PIN, open Connection.
 3. Enter the Gateway ID. If the gateway knows this terminal by another serial, enter it in Device serial (leave it empty to use the board serial). Tap Test connection. Each time the app starts it fetches the gateway configuration and switches to the server the gateway reports as `api_endpoint`; "Use default server" goes back to that server.
@@ -42,9 +43,9 @@ The whole UI scales to the short side of the screen, so it looks the same on the
 
 ## Notes
 - The face engine only runs on arm64. On an x86 emulator the UI works and the engine reports it is unavailable.
-- The debug build has a hook for previewing result cards: `adb shell am broadcast -a com.diba.gateway.terminal.DEBUG_SCAN --es state ok|bad|hours|live -n com.diba.gateway.terminal/.DebugReceiver`. It never opens the door.
+- The debug build has a hook for previewing result cards: `adb shell am broadcast -a com.diba.gateway.terminal.DEBUG_SCAN --es state ok|bad|hours|live|repeat -n com.diba.gateway.terminal/.DebugReceiver`. It never opens the door.
 - Settings, Device, Android system opens the Android settings app (all settings, Wi-Fi, network, date and time, display, language, sound). The navigation bar comes back while you are there and hides again when you return.
-- Repeat time: under Recognition, "Ignore the same person again for" (10 s by default, 0 turns it off) makes the terminal ignore a person for that long after their last result, granted or denied. The door does not open again, no card shows and no event is logged. Other people are recognised as usual.
+- Repeat time: under Recognition, "Ignore the same person again for" (10 s by default, 0 turns it off) makes the terminal ignore a person for that long after their last result, granted or denied. The door does not open again, no light comes on and no event is logged; a blue "Already recognised" card shows the person's name (if names are shown) and counts down until they can scan again. Other people are recognised as usual.
 - Lights: the green light shows while access is granted and the red light for every other result (unknown face, failed live check, outside hours, expired, inactive), for as long as the result card is shown. The white light comes on when the camera picture is darker than the level set under Display, Lights. Because the white light brightens the picture itself, it stays on and is switched off for about four seconds every five minutes, when no one is in front of the terminal, to measure the room again. The same page shows the measured level, to help pick the threshold, and has a Test lights button. When no face or touch has been seen for the time set under "Turn white light off when no one is seen for" (30 s by default, 0 keeps it on), the white light goes off and comes back on as soon as a face is seen or the screen is touched. All lights go off when the app leaves the screen.
 - Exit button, tamper and Wiegand output are saved as settings but not wired, until the manufacturer gives the pin map.
 - User photos (a small copy for the screens) and a face snapshot for each access event are kept in the app's files folder. Log entries and their snapshots are deleted after the number of days set under Logs, Keep logs (30 by default), whether or not they were uploaded.

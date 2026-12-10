@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -93,6 +94,7 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
     val accent = when (val s = scan) {
         is ScanUi.Granted -> T.ok
         is ScanUi.Denied -> if (s.warning) T.warn else T.bad
+        is ScanUi.Repeat -> T.brand
         ScanUi.Idle -> T.brand
     }
     val ring by animateColorAsState(if (scan == ScanUi.Idle) Color.White.copy(alpha = if (face) 0.85f else 0.5f) else accent, label = "ring")
@@ -216,7 +218,7 @@ private fun SettingsButton(onOpen: () -> Unit) {
 
 @Composable
 private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem: String?, modifier: Modifier) {
-    val accent = when (scan) { is ScanUi.Granted -> T.ok; is ScanUi.Denied -> if (scan.warning) T.warn else T.bad; else -> T.line }
+    val accent = when (scan) { is ScanUi.Granted -> T.ok; is ScanUi.Denied -> if (scan.warning) T.warn else T.bad; is ScanUi.Repeat -> T.brand; else -> T.line }
     val enter = remember { Animatable(0f) }
     LaunchedEffect(scan) { enter.snapTo(0f); enter.animateTo(1f, tween(350)) }
     val configured = core.settings.isConfigured
@@ -238,6 +240,11 @@ private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem:
                         Txt("Door open \u00b7 ${core.settings.doorName} \u00b7 match ${scan.score}", size = 13, color = T.ok, maxLines = 2)
                     }
                     is ScanUi.Denied -> { Txt(scan.title, size = 21, weight = FontWeight.SemiBold, maxLines = 2); Txt(scan.detail, size = 13, color = T.mute) }
+                    is ScanUi.Repeat -> {
+                        val left by produceState(secondsLeft(scan.until), scan.until) { while (value > 0) { kotlinx.coroutines.delay(250); value = secondsLeft(scan.until) } }
+                        Txt(if (scan.showName) "Already recognised, ${scan.name}" else "Already recognised", size = 21, weight = FontWeight.SemiBold, maxLines = 2)
+                        Txt(if (left > 0) "You can scan again in $left s" else "You can scan again now", size = 13, color = T.brand, maxLines = 2)
+                    }
                     ScanUi.Idle -> when {
                         problem != null -> { Txt("Face recognition is not available", size = 19, weight = FontWeight.SemiBold); Txt(problem, size = 13, color = T.mute) }
                         face -> { Txt("Checking…", size = 21, weight = FontWeight.SemiBold); Txt("Hold still for a moment", size = 13, color = T.mute) }
@@ -268,7 +275,7 @@ private fun Badge(scan: ScanUi, face: Boolean) {
     }
     val t = rememberInfiniteTransition(label = "badge")
     val pulse by t.animateFloat(1f, 0.35f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "pulse")
-    val (bg, fg) = when (scan) { is ScanUi.Granted -> T.ok to Color(0xFF06241A); is ScanUi.Denied -> (if (scan.warning) T.warn else T.bad) to Color(0xFF2A0A05); else -> T.panel to T.brand }
+    val (bg, fg) = when (scan) { is ScanUi.Granted -> T.ok to Color(0xFF06241A); is ScanUi.Denied -> (if (scan.warning) T.warn else T.bad) to Color(0xFF2A0A05); is ScanUi.Repeat -> T.brand to Color(0xFF04232D); else -> T.panel to T.brand }
     Box(Modifier.size(48.dp).graphicsLayer { scaleX = 0.3f + 0.7f * pop.value; scaleY = scaleX; alpha = if (scan == ScanUi.Idle) pulse else pop.value }.clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(26.dp)) {
             val s = size.width / 24f
@@ -278,8 +285,15 @@ private fun Badge(scan: ScanUi, face: Boolean) {
                 is ScanUi.Granted -> drawPath(trimmed(Path().apply { moveTo(5f * s, 12.5f * s); lineTo(9.5f * s, 17f * s); lineTo(19f * s, 7.5f * s) }), fg, style = st)
                 is ScanUi.Denied -> if (scan.warning) { drawLine(fg, Offset(12 * s, 6 * s), Offset(12 * s, 14 * s), 3f * s, StrokeCap.Round); drawCircle(fg, 1.6f * s, Offset(12 * s, 18.5f * s)) }
                     else { drawPath(trimmed(Path().apply { moveTo(6f * s, 6f * s); lineTo(18f * s, 18f * s) }), fg, style = st); drawPath(trimmed(Path().apply { moveTo(18f * s, 6f * s); lineTo(6f * s, 18f * s) }), fg, style = st) }
+                is ScanUi.Repeat -> {
+                    // a clock: the time is not up yet
+                    drawCircle(fg, 8.5f * s, Offset(12 * s, 12 * s), style = Stroke(2.4f * s))
+                    drawPath(trimmed(Path().apply { moveTo(12f * s, 7.5f * s); lineTo(12f * s, 12f * s); lineTo(15.5f * s, 14f * s) }), fg, style = Stroke(2.4f * s, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                }
                 ScanUi.Idle -> { drawCircle(fg, 4f * s, Offset(12 * s, 9 * s), style = Stroke(2.2f * s)); drawPath(Path().apply { moveTo(5f * s, 21f * s); cubicTo(6.2f * s, 17f * s, 9f * s, 15f * s, 12f * s, 15f * s); cubicTo(15f * s, 15f * s, 17.8f * s, 17f * s, 19f * s, 21f * s) }, fg, style = Stroke(2.2f * s, cap = StrokeCap.Round)) }
             }
         }
     }
 }
+
+private fun secondsLeft(until: Long): Int = ((until - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)

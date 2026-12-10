@@ -98,6 +98,8 @@ class TerminalCore(val app: Application) {
     @Volatile private var lastDeniedAt = 0L
     private var started = false
     private val repeat = RepeatGuard()
+    /** Last time the same person was seen again while their repeat card was up; the card stays while they keep being seen. */
+    @Volatile private var repeatCardAt = 0L
 
     private val recognizer = Recognizer(engine, settings, { camera.rotation }, { camera.uprightRotation }, object : Recognizer.Listener {
         override fun onFaces(count: Int) = faces(count)
@@ -184,7 +186,8 @@ class TerminalCore(val app: Application) {
         }
         recognizer.start()
         lastActivity = System.currentTimeMillis()
-        setScreen(Screen.SCAN)
+        // a terminal without a gateway cannot let anyone in, so it opens on the Connection settings instead of scanning
+        setScreen(if (settings.isConfigured) Screen.SCAN else Screen.SETTINGS)
     }
 
     // ---------------------------------------------------------------- screens
@@ -208,6 +211,7 @@ class TerminalCore(val app: Application) {
             when (val s = _scan.value) {
                 is ScanUi.Granted -> if (now - s.at > (s.seconds * 1000L + 1500)) _scan.value = ScanUi.Idle
                 is ScanUi.Denied -> if (now - s.at > 3500) _scan.value = ScanUi.Idle
+                is ScanUi.Repeat -> if (now - repeatCardAt > 2500 || now >= s.until) _scan.value = ScanUi.Idle
                 else -> {}
             }
             if (_screen.value == Screen.SCAN && !_faceInView.value && _scan.value == ScanUi.Idle &&
@@ -301,8 +305,14 @@ class TerminalCore(val app: Application) {
         decided = true
         val person = db.personByToken(token)
         if (person == null) { rejected(false); return }
-        // the same person again within the repeat time: no door, no card and no log entry
-        if (repeat.shouldIgnore(person.personId, now, settings.repeatSeconds)) return
+        // the same person again within the repeat time: no door, no light and no log entry, only a card saying when to try again
+        if (repeat.shouldIgnore(person.personId, now, settings.repeatSeconds)) {
+            repeatCardAt = now
+            val shown = _scan.value
+            if (!(shown is ScanUi.Repeat && shown.personId == person.personId))
+                _scan.value = ScanUi.Repeat(person.personId, person.name, settings.showName, repeat.until(person.personId, settings.repeatSeconds), now)
+            return
+        }
         repeat.record(person.personId, now)
         when (val v = Rules.check(person, db.rules(), now)) {
             Rules.Verdict.ALLOWED -> {
@@ -410,7 +420,7 @@ class TerminalCore(val app: Application) {
     }
 
     /** Shows a result card without touching the door. Used by the debug build to check how each card looks. */
-    fun previewScan(ui: ScanUi) { _scan.value = ui }
+    fun previewScan(ui: ScanUi) { if (ui is ScanUi.Repeat) repeatCardAt = ui.at + 3_000; _scan.value = ui }
 
     /**
      * Opens a page of the Android settings app. The kiosk lock hides the navigation bar, so it is brought back first,
