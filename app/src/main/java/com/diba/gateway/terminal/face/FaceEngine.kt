@@ -64,7 +64,7 @@ class FaceEngine(private val ctx: Context, private val settings: Settings) {
             c.brightnessSTDThreshold = 80f
             c.faceMinThreshold = settings.minFace
             c.detectMode = 2
-            c.retryCount = 8
+            c.retryCount = settings.recognitionAttempts
             c.smileEnabled = false
             c.maxFaceEnabled = true
             c.fileRootPath = ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)!!.absolutePath

@@ -387,13 +387,15 @@ private fun RecognitionTab(core: TerminalCore) {
     var blur by remember { mutableStateOf(s.rejectBlur) }
     var pose by remember { mutableStateOf(s.rejectPose) }
     var repeatSecs by remember { mutableStateOf(s.repeatSeconds) }
+    var attempts by remember { mutableStateOf(s.recognitionAttempts) }
     Card("Matching") {
         SliderRow("Match strictness", match, 40..95, { match = it; s.matchThreshold = it })
         SliderRow("Smallest face", minFace, 0..200, { minFace = it; s.minFace = it }, { "$it px" }, step = 10)
         ToggleRow("Live person check", "Blocks photos and screens", live) { live = it; s.liveness = it }
         SliderRow("Live check strictness", liveTh, 40..95, { liveTh = it; s.livenessThreshold = it })
+        SliderRow("Attempts before not recognised", attempts, 1..10, { attempts = it; s.recognitionAttempts = it })
         SliderRow("Ignore the same person again for", repeatSecs, 0..300, { repeatSecs = it; s.repeatSeconds = it }, { if (it == 0) "Off" else "$it s" }, step = 5)
-        Txt("Strictness applies at once. Face size and the live check switch apply after the app restarts.", size = 12, color = T.mute)
+        Txt("Fewer attempts answer unknown faces sooner; more give registered people more chances from a poor frame. Strictness applies at once. Attempts, face size and the live check switch apply after the app restarts.", size = 12, color = T.mute)
     }
     Card("Enrolment photo quality") {
         ToggleRow("Reject blurred photos", null, blur) { blur = it; s.rejectBlur = it; core.onRecognitionChanged() }

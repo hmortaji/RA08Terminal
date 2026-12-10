@@ -568,6 +568,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
                 <div class="field"><label for="m-min">Smallest face</label><div class="rng"><input type="range" id="m-min" min="0" max="200" value="40"><output id="m-min-o">40 px</output></div></div>
                 <div class="trow"><div class="t">Live person check<small>Blocks photos and screens</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Live person check"></button></div>
                 <div class="field"><label for="m-lv">Live check strictness</label><div class="rng"><input type="range" id="m-lv" min="40" max="95" value="65"><output id="m-lv-o">65</output></div></div>
+                <div class="field"><label for="m-try">Attempts before not recognised</label><div class="rng"><input type="range" id="m-try" min="1" max="10" value="3"><output id="m-try-o">3</output></div></div>
                 <div class="field"><label for="m-rep">Ignore the same person again for</label><div class="rng"><input type="range" id="m-rep" min="0" max="300" step="5" value="10"><output id="m-rep-o">10 s</output></div></div>
                 <p class="hint">After a person's result, the same person does not open the door, light a status light or log an event until this time has passed. An "Already recognised" card counts down instead. Other people are not affected.</p>
               </div>
@@ -868,6 +869,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   bind('#m-lv','#m-lv-o',function(v){return v});
   bind('#d-to','#d-to-o',function(v){return v+' s'});
   bind('#d-br','#d-br-o',function(v){return v+'%'});
+  bind('#m-try','#m-try-o',function(v){return v});
   bind('#m-rep','#m-rep-o',function(v){return v==0?'Off':v+' s'});
   bind('#s-vol','#s-vol-o',function(v){return v+'%'});
   $$('#soundctl .pill').forEach(function(p){p.onclick=function(){

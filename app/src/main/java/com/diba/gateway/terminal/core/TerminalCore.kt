@@ -219,7 +219,7 @@ class TerminalCore(val app: Application) {
             if (_screen.value == Screen.SCAN && !_faceInView.value && _scan.value == ScanUi.Idle &&
                 now - lastActivity > settings.saverSeconds * 1000L) setScreen(Screen.SAVER)
             // a face stayed in front of the camera without any decision
-            if (_faceInView.value && !decided && faceSince > 0 && now - faceSince > 5000 && _screen.value == Screen.SCAN) {
+            if (_faceInView.value && !decided && faceSince > 0 && now - faceSince > settings.undecidedTimeoutMs && _screen.value == Screen.SCAN) {
                 decided = true; scope.launch(Dispatchers.IO) { rejected(false) }
             }
         }

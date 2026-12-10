@@ -42,6 +42,14 @@ class Settings(private val ctx: Context) {
     var livenessThreshold: Int get() = i("livenessThreshold", 65); set(v) = put("livenessThreshold", v)
     var rejectBlur: Boolean get() = b("rejectBlur", true); set(v) = put("rejectBlur", v)
     var rejectPose: Boolean get() = b("rejectPose", true); set(v) = put("rejectPose", v)
+    /**
+     * Match attempts the face engine makes before it calls a face unknown. Fewer answers "Not recognised" sooner;
+     * more gives a registered person more chances to be matched from a poor frame. Read when the engine starts.
+     */
+    var recognitionAttempts: Int get() = i("recognitionAttempts", 3); set(v) = put("recognitionAttempts", v.coerceIn(1, 10))
+    /** How long a face may stay in view without an answer before it is called not recognised anyway. */
+    val undecidedTimeoutMs: Long get() = maxOf(3_000L, 1_000L + recognitionAttempts * 400L)
+
     /** Seconds after a person's result during which the same person is ignored (no door, card or log). 0 is off. */
     var repeatSeconds: Int get() = i("repeatSeconds", 10); set(v) = put("repeatSeconds", v.coerceIn(0, 300))
 

@@ -33,6 +33,14 @@ class Recognizer(
         fun onReject(liveness: Boolean, trackId: Long)
     }
 
+    companion object {
+        /**
+         * Shortest time between two frames sent for matching. Each one is a match attempt, so with three attempts an
+         * unknown face is answered in well under a second and a half.
+         */
+        const val JOB_INTERVAL_MS = 250L
+    }
+
     private class Job(val message: ByteArray, val opts: Array<FacePassTrackOptions?>)
 
     @Volatile var enabled = false
@@ -84,7 +92,7 @@ class Recognizer(
                 if (count > 0) keepSnapshot(buf, frameW, frameH, uprightRotation())
                 frameBusy = false
                 listener.onFaces(count)
-                if (det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > 500) {
+                if (det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > JOB_INTERVAL_MS) {
                     val opts = arrayOfNulls<FacePassTrackOptions>(det.images.size)
                     for (i in det.images.indices) {
                         opts[i] = FacePassTrackOptions(det.images[i].trackId, settings.matchThreshold.toFloat(),
