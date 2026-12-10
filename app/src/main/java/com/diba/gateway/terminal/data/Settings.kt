@@ -55,6 +55,8 @@ class Settings(private val ctx: Context) {
     /** White light when the camera picture is dark. */
     var whiteLight: Boolean get() = b("whiteLight", true); set(v) = put("whiteLight", v)
     /** Camera picture level (0 black to 255 white) below which the white light comes on. */
+    /** Seconds without a face or touch after which the white light goes off even if it is dark. 0 keeps it on. */
+    var whiteIdleSeconds: Int get() = i("whiteIdleSeconds", 30); set(v) = put("whiteIdleSeconds", v.coerceIn(0, 600))
     var darkLevel: Int get() = i("darkLevel", 50); set(v) = put("darkLevel", v.coerceIn(5, 150))
 
     var startAtBoot: Boolean get() = b("startAtBoot", true); set(v) = put("startAtBoot", v)

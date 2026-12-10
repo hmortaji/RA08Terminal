@@ -426,6 +426,7 @@ private fun LightsCard(core: TerminalCore) {
     var status by remember { mutableStateOf(s.statusLights) }
     var white by remember { mutableStateOf(s.whiteLight) }
     var level by remember { mutableStateOf(s.darkLevel) }
+    var idle by remember { mutableStateOf(s.whiteIdleSeconds) }
     var msg by remember { mutableStateOf("") }
     var testing by remember { mutableStateOf(false) }
     val room by core.lightLevel.collectAsState()
@@ -434,6 +435,7 @@ private fun LightsCard(core: TerminalCore) {
         ToggleRow("Status light", "Green when access is granted, red otherwise", status) { status = it; s.statusLights = it; core.applyLights() }
         ToggleRow("White light when it is dark", "Lights the face so it can be recognised", white) { white = it; s.whiteLight = it; core.applyLights() }
         SliderRow("Turn white light on below", level, 5..150, { level = it; s.darkLevel = it; core.applyLights() }, step = 5)
+        SliderRow("Turn white light off when no one is seen for", idle, 0..300, { idle = it; s.whiteIdleSeconds = it; core.applyLights() }, { if (it == 0) "Never" else "$it s" }, step = 5)
         Txt(if (!white) "Switch on the white light to measure the picture level."
             else if (room < 0) "Measuring the picture level…"
             else "Picture level with the white light off: $room (0 is black, 255 is white).", size = 12, color = T.mute)

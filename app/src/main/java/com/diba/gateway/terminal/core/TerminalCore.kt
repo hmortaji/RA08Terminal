@@ -204,7 +204,7 @@ class TerminalCore(val app: Application) {
         while (true) {
             delay(250)
             val now = System.currentTimeMillis()
-            if (!lightTest) synchronized(dark) { leds.set(Leds.Color.WHITE, settings.whiteLight && dark.tick(now)) }
+            if (!lightTest) synchronized(dark) { dark.tick(now); leds.set(Leds.Color.WHITE, whiteWanted(now)) }
             when (val s = _scan.value) {
                 is ScanUi.Granted -> if (now - s.at > (s.seconds * 1000L + 1500)) _scan.value = ScanUi.Idle
                 is ScanUi.Denied -> if (now - s.at > 3500) _scan.value = ScanUi.Idle
@@ -235,16 +235,28 @@ class TerminalCore(val app: Application) {
         val busy = _faceInView.value || _scan.value != ScanUi.Idle
         val on = synchronized(dark) {
             dark.darkLevel = settings.darkLevel
-            dark.sample(level, now, busy).also { _lightLevel.value = dark.roomLevel }
+            dark.sample(level, now, busy)
+            _lightLevel.value = dark.roomLevel
+            whiteWanted(now)
         }
         leds.set(Leds.Color.WHITE, on)
+    }
+
+    /**
+     * The white light is on when the room is dark and someone is around: a face in view, a result on screen, or a
+     * face or touch within the last [Settings.whiteIdleSeconds]. 0 seconds keeps it on for as long as it is dark.
+     */
+    private fun whiteWanted(now: Long): Boolean {
+        if (!settings.whiteLight || !dark.lightOn) return false
+        val idle = settings.whiteIdleSeconds
+        return idle == 0 || _faceInView.value || _scan.value != ScanUi.Idle || now - lastActivity < idle * 1000L
     }
 
     /** Switching the white light on or off in settings starts measuring the room again. */
     fun applyLights() {
         val now = System.currentTimeMillis()
         synchronized(dark) { dark.darkLevel = settings.darkLevel; if (!settings.whiteLight) dark.reset(now) }
-        if (!settings.whiteLight) leds.set(Leds.Color.WHITE, false)
+        leds.set(Leds.Color.WHITE, synchronized(dark) { whiteWanted(now) })
         showStatusLight(_scan.value)
     }
 
@@ -261,7 +273,7 @@ class TerminalCore(val app: Application) {
             }
         } finally {
             lightTest = false
-            synchronized(dark) { if (dark.lightOn && settings.whiteLight) leds.set(Leds.Color.WHITE, true, force = true) }
+            synchronized(dark) { if (whiteWanted(System.currentTimeMillis())) leds.set(Leds.Color.WHITE, true, force = true) }
             showStatusLight(_scan.value)
         }
         return refused
