@@ -7,6 +7,7 @@ import com.diba.gateway.terminal.data.BootStep
 import com.diba.gateway.terminal.data.Db
 import com.diba.gateway.terminal.data.LinkState
 import com.diba.gateway.terminal.data.PhotoStore
+import com.diba.gateway.terminal.data.RepeatGuard
 import com.diba.gateway.terminal.data.Rules
 import com.diba.gateway.terminal.data.ScanUi
 import com.diba.gateway.terminal.data.Screen
@@ -96,6 +97,7 @@ class TerminalCore(val app: Application) {
     @Volatile private var lastGrantAt = 0L
     @Volatile private var lastDeniedAt = 0L
     private var started = false
+    private val repeat = RepeatGuard()
 
     private val recognizer = Recognizer(engine, settings, { camera.rotation }, object : Recognizer.Listener {
         override fun onFaces(count: Int) = faces(count)
@@ -287,6 +289,9 @@ class TerminalCore(val app: Application) {
         decided = true
         val person = db.personByToken(token)
         if (person == null) { rejected(false); return }
+        // the same person again within the repeat time: no door, no card and no log entry
+        if (repeat.shouldIgnore(person.personId, now, settings.repeatSeconds)) return
+        repeat.record(person.personId, now)
         when (val v = Rules.check(person, db.rules(), now)) {
             Rules.Verdict.ALLOWED -> {
                 val opened = door.open(settings.relaySeconds)

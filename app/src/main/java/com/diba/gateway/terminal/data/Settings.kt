@@ -42,6 +42,8 @@ class Settings(private val ctx: Context) {
     var livenessThreshold: Int get() = i("livenessThreshold", 65); set(v) = put("livenessThreshold", v)
     var rejectBlur: Boolean get() = b("rejectBlur", true); set(v) = put("rejectBlur", v)
     var rejectPose: Boolean get() = b("rejectPose", true); set(v) = put("rejectPose", v)
+    /** Seconds after a person's result during which the same person is ignored (no door, card or log). 0 is off. */
+    var repeatSeconds: Int get() = i("repeatSeconds", 10); set(v) = put("repeatSeconds", v.coerceIn(0, 300))
 
     var saverSeconds: Int get() = i("saverSeconds", 60); set(v) = put("saverSeconds", v)
     var showClock: Boolean get() = b("showClock", true); set(v) = put("showClock", v)

@@ -385,11 +385,13 @@ private fun RecognitionTab(core: TerminalCore) {
     var liveTh by remember { mutableStateOf(s.livenessThreshold) }
     var blur by remember { mutableStateOf(s.rejectBlur) }
     var pose by remember { mutableStateOf(s.rejectPose) }
+    var repeatSecs by remember { mutableStateOf(s.repeatSeconds) }
     Card("Matching") {
         SliderRow("Match strictness", match, 40..95, { match = it; s.matchThreshold = it })
         SliderRow("Smallest face", minFace, 0..200, { minFace = it; s.minFace = it }, { "$it px" }, step = 10)
         ToggleRow("Live person check", "Blocks photos and screens", live) { live = it; s.liveness = it }
         SliderRow("Live check strictness", liveTh, 40..95, { liveTh = it; s.livenessThreshold = it })
+        SliderRow("Ignore the same person again for", repeatSecs, 0..300, { repeatSecs = it; s.repeatSeconds = it }, { if (it == 0) "Off" else "$it s" }, step = 5)
         Txt("Strictness applies at once. Face size and the live check switch apply after the app restarts.", size = 12, color = T.mute)
     }
     Card("Enrolment photo quality") {
