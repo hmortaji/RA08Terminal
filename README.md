@@ -16,7 +16,7 @@ Users are fetched when the app starts, when a sync arrives from the cloud, and w
 
 ## Screens
 Loading, screensaver, scanning (live camera and result card) and PIN protected settings. Settings open on a grid of tiles (Connection, Users, Logs, Door, Recognition, Display, Device) and each tile opens its own section with a back arrow.
-The scanning screen shows the date above the clock, a Gateway pill for the link to the gateway, and a Wi-Fi icon for the internet: the icon is struck through in red when the network has no working internet. Android checks the internet itself; on a network where that check cannot run, a working gateway link also counts as internet.
+The scanning screen shows the date above the clock, a Gateway pill for the link to the gateway, and a plain Wi-Fi icon in front of the date for the internet: the icon is struck through when the network has no working internet. Android checks the internet itself; on a network where that check cannot run, a working gateway link also counts as internet.
 To open settings, tap the gear at the top right of the scanning screen and enter the PIN. The default PIN is 1234. Change it on the Device tab.
 
 ## First setup on a terminal

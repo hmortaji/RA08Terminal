@@ -98,28 +98,19 @@ fun ConnPill(state: LinkState, latency: Int, modifier: Modifier = Modifier, dark
     }
 }
 
-/** Icon only: Wi-Fi in green when the terminal reaches the internet, Wi-Fi crossed out in red when it does not. */
+/** A plain Wi-Fi icon in the same colour as the date and clock: crossed out when the terminal cannot reach the internet. */
 @Composable
-fun InternetPill(online: Boolean, modifier: Modifier = Modifier) {
-    val color = if (online) T.ok else T.bad
-    Box(
-        modifier.clip(RoundedCornerShape(99.dp)).background(Color(0x99050A0D)).border(1.dp, color.copy(alpha = 0.34f), RoundedCornerShape(99.dp))
-            .padding(horizontal = 9.dp, vertical = 4.dp)
-            .semantics { contentDescription = if (online) "Internet connected" else "No internet" },
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(Modifier.size(15.dp)) {
-            val s = size.width / 24f
-            val st = Stroke(2.4f * s, cap = StrokeCap.Round)
-            val arcs = if (online) 1f else 0.35f
-            // three arcs and a dot, the usual Wi-Fi sign
-            for ((r, a) in listOf(9.5f to arcs, 6.2f to arcs, 2.9f to arcs)) {
-                drawArc(color.copy(alpha = a), 225f, 90f, false, topLeft = Offset((12f - r * 1.414f) * s, (19.6f - r * 1.414f) * s),
-                    size = Size(2 * r * 1.414f * s, 2 * r * 1.414f * s), style = st)
-            }
-            drawCircle(color.copy(alpha = arcs), 1.3f * s, Offset(12f * s, 19.6f * s))
-            if (!online) drawLine(color, Offset(4f * s, 4f * s), Offset(20f * s, 20f * s), 2.4f * s, StrokeCap.Round)
+fun InternetIcon(online: Boolean, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(12.dp).semantics { contentDescription = if (online) "Internet connected" else "No internet" }) {
+        val s = size.width / 24f
+        val st = Stroke(2.6f * s, cap = StrokeCap.Round)
+        // three arcs and a dot, the usual Wi-Fi sign
+        for (r in listOf(9.5f, 6.2f, 2.9f)) {
+            drawArc(color, 225f, 90f, false, topLeft = Offset((12f - r * 1.414f) * s, (19.6f - r * 1.414f) * s),
+                size = Size(2 * r * 1.414f * s, 2 * r * 1.414f * s), style = st)
         }
+        drawCircle(color, 1.3f * s, Offset(12f * s, 19.6f * s))
+        if (!online) drawLine(color, Offset(3.5f * s, 3.5f * s), Offset(20.5f * s, 20.5f * s), 2.6f * s, StrokeCap.Round)
     }
 }
 

@@ -188,10 +188,12 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ConnPill(link, 0, dark = true, onlineLabel = "Gateway")
-                // reaching the gateway also proves the internet works, for networks where Android cannot run its own check
-                InternetPill(internet || link == LinkState.ONLINE)
                 Column(horizontalAlignment = Alignment.End) {
-                    Txt(shortDate, size = 10, color = Color(0xFF8FA8B0), weight = FontWeight.SemiBold, spacing = 0.8f)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        // reaching the gateway also proves the internet works, for networks where Android cannot run its own check
+                        InternetIcon(internet || link == LinkState.ONLINE, Color(0xFF8FA8B0))
+                        Txt(shortDate, size = 10, color = Color(0xFF8FA8B0), weight = FontWeight.SemiBold, spacing = 0.8f)
+                    }
                     Txt(clock, size = 13, color = Color(0xFFDCEBEF), mono = true)
                 }
                 SettingsButton(onOpenSettings)
