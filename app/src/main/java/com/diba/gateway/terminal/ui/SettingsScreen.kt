@@ -435,9 +435,9 @@ private fun SoundsCard(core: TerminalCore) {
         ToggleRow("Result chimes", "Rising for granted, falling for refused", chimes) { chimes = it; s.resultChimes = it }
         ToggleRow("Voice prompts", if (core.sounds.voiceReady) "Says the result, such as \"Welcome, Jane\"" else "No text to speech voice on this terminal", voice) { voice = it; s.voicePrompts = it }
         ToggleRow("Button sounds", "A click for buttons, switches and PIN keys", buttons) { buttons = it; s.buttonSounds = it }
-        SliderRow("Volume", vol, 0..100, { vol = it; s.soundVolume = it }, { "$it%" }, step = 5)
+        SliderRow("Speaker volume", vol, 0..100, { vol = it; s.soundVolume = it; core.sounds.applyVolume() }, { "$it%" }, step = 5)
         DButton("Test sounds", { core.sounds.test() }, primary = true)
-        Txt("Plays the granted, refused, warning and already recognised chimes, then says \"Welcome\". The terminal's own media volume also applies.", size = 12, color = T.mute)
+        Txt("Plays the granted, refused, warning and already recognised chimes, then says \"Welcome\". Speaker volume sets the terminal's own media volume, so 100% is as loud as the speaker goes.", size = 12, color = T.mute)
     }
 }
 

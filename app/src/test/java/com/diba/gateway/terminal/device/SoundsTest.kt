@@ -11,7 +11,7 @@ class SoundsTest {
             val pcm = Sounds.samples(c)
             val peak = pcm.maxOf { abs(it.toInt()) }
             assertTrue("${c.name} is silent", peak > 5_000)
-            assertTrue("${c.name} clips", peak <= Short.MAX_VALUE * 0.81)
+            assertTrue("${c.name} clips", peak <= Short.MAX_VALUE * (Sounds.CHIME_PEAK + 0.01))
             assertTrue("${c.name} does not end quietly", abs(pcm.last().toInt()) < 200)
         }
     }

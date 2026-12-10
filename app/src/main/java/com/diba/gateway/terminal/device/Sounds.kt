@@ -2,6 +2,7 @@ package com.diba.gateway.terminal.device
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.SoundPool
 import android.os.Bundle
 import android.os.Handler
@@ -52,7 +53,10 @@ class Sounds(ctx: Context, private val settings: Settings) {
         }
 
         /** Notes as (start seconds, frequency, decay seconds, loudness). */
-        private fun render(seconds: Double, notes: List<DoubleArray>, peak: Double = 0.8): ShortArray {
+        /** Loudest the result chimes are made, close to full scale so the speaker gives all it can. */
+        const val CHIME_PEAK = 0.95
+
+        private fun render(seconds: Double, notes: List<DoubleArray>, peak: Double = CHIME_PEAK): ShortArray {
             val n = (seconds * RATE).toInt()
             val raw = DoubleArray(n) { i -> val t = i.toDouble() / RATE; notes.sumOf { it[3] * note(t - it[0], it[1], it[2]) } }
             val max = raw.maxOf { abs(it) }.coerceAtLeast(1e-6)
@@ -72,7 +76,7 @@ class Sounds(ctx: Context, private val settings: Settings) {
             // the same note twice
             Chime.WARNING -> render(0.65, listOf(doubleArrayOf(0.0, 587.33, 0.18, 1.0), doubleArrayOf(0.16, 587.33, 0.25, 1.0)))
             // one soft note
-            Chime.REPEAT -> render(0.55, listOf(doubleArrayOf(0.0, 783.99, 0.22, 1.0)), peak = 0.45)
+            Chime.REPEAT -> render(0.55, listOf(doubleArrayOf(0.0, 783.99, 0.22, 1.0)), peak = 0.55)
             Chime.TAP -> render(0.05, listOf(doubleArrayOf(0.0, 1760.0, 0.012, 1.0)), peak = 0.35)
             Chime.PIN_OK -> render(0.35, listOf(doubleArrayOf(0.0, 1046.5, 0.12, 1.0), doubleArrayOf(0.08, 1567.98, 0.15, 1.0)), peak = 0.6)
             Chime.PIN_WRONG -> render(0.3, listOf(doubleArrayOf(0.0, 233.08, 0.06, 1.0), doubleArrayOf(0.0, 246.94, 0.06, 1.0), doubleArrayOf(0.13, 233.08, 0.06, 1.0), doubleArrayOf(0.13, 246.94, 0.06, 1.0)), peak = 0.6)
@@ -92,6 +96,7 @@ class Sounds(ctx: Context, private val settings: Settings) {
     }
 
     private val app = ctx.applicationContext
+    private val audio = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val main = Handler(Looper.getMainLooper())
     private val pool = SoundPool.Builder().setMaxStreams(3).setAudioAttributes(
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
@@ -104,6 +109,7 @@ class Sounds(ctx: Context, private val settings: Settings) {
 
     init {
         current = this
+        applyVolume()
         Thread({ loadChimes() }, "sounds").start()
         tts = runCatching {
             TextToSpeech(app) { status ->
@@ -122,13 +128,26 @@ class Sounds(ctx: Context, private val settings: Settings) {
         val dir = File(app.cacheDir, "chimes").apply { mkdirs() }
         for (c in Chime.values()) runCatching {
             // the file name carries a version, so changed sounds are made again
-            val f = File(dir, "${c.name.lowercase()}-v1.wav")
+            val f = File(dir, "${c.name.lowercase()}-v2.wav")
             if (!f.exists()) f.writeBytes(wav(samples(c)))
             synchronized(ids) { ids[c] = pool.load(f.path, 1) }
         }.onFailure { Log.w(TAG, "chime ${c.name}: $it") }
     }
 
-    private val volume: Float get() = settings.soundVolume / 100f
+    /**
+     * Sets the terminal's media volume from [Settings.soundVolume], so the Volume slider is the speaker's real
+     * volume and nobody needs Android settings. Called at start and when the slider moves.
+     */
+    fun applyVolume() {
+        runCatching {
+            val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            val index = Math.round(settings.soundVolume / 100f * max)
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, index, 0)
+        }.onFailure { Log.w(TAG, "volume: $it") }
+    }
+
+    // the speaker volume is set on the media stream itself, so sounds play at full strength within it
+    private val volume: Float get() = if (settings.soundVolume == 0) 0f else 1f
 
     private fun play(c: Chime) {
         val id = synchronized(ids) { ids[c] } ?: return
