@@ -565,7 +565,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
             <div class="setbody" data-body="recog">
               <div class="card"><h4>Matching</h4>
                 <div class="field"><label for="m-th">Match strictness</label><div class="rng"><input type="range" id="m-th" min="40" max="95" value="80"><output id="m-out">80</output></div></div>
-                <div class="field"><label for="m-min">Smallest face</label><div class="rng"><input type="range" id="m-min" min="0" max="200" value="150"><output id="m-min-o">150 px</output></div></div>
+                <div class="field"><label for="m-min">Smallest face</label><div class="rng"><input type="range" id="m-min" min="0" max="200" step="2" value="146"><output id="m-min-o">146 px</output></div></div>
                 <div class="trow"><div class="t">Live person check<small>Blocks photos and screens</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Live person check"></button></div>
                 <div class="field"><label for="m-lv">Live check strictness</label><div class="rng"><input type="range" id="m-lv" min="40" max="95" value="65"><output id="m-lv-o">65</output></div></div>
                 <div class="field"><label for="m-try">Attempts before not recognised</label><div class="rng"><input type="range" id="m-try" min="1" max="10" value="3"><output id="m-try-o">3</output></div></div>
@@ -636,7 +636,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   <section>
     <h2>Screen flow</h2>
     <div class="flow"><span class="n">Loading</span><span class="a">all checks pass</span><span class="n">Screensaver</span><span class="a">face or touch</span><span class="n">Scanning</span><span class="a">no face for 60 s</span><span class="n">Screensaver</span></div>
-    <div class="flow" style="margin-top:8px"><span class="n">Loading</span><span class="a">no Gateway ID set</span><span class="n">Settings, Connection</span><span class="a">Close</span><span class="n">Scanning</span></div>
+    <div class="flow" style="margin-top:8px"><span class="n">Loading</span><span class="a">no Gateway ID set</span><span class="n">PIN</span><span class="a">correct PIN</span><span class="n">Settings, Connection</span><span class="a">Close</span><span class="n">Scanning</span></div>
     <div class="flow" style="margin-top:8px"><span class="n">Scanning</span><span class="a">hold top-right corner 3 s</span><span class="n">PIN</span><span class="a">correct PIN</span><span class="n">Settings</span><span class="a">tap a section</span><span class="n">Section page</span><span class="a">Back</span><span class="n">Settings</span><span class="a">Close</span><span class="n">Scanning</span></div>
   </section>
 

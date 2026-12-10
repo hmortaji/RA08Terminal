@@ -84,6 +84,17 @@ class TerminalCore(val app: Application) {
     private val dark = DarkDetector(settings.darkLevel)
     @Volatile private var lastLevelAt = 0L
     @Volatile private var lightTest = false
+    /** Set when the PIN pad should open by itself (at start while the terminal is not set up). The screen clears it. */
+    private val _pinRequest = MutableStateFlow(false)
+    val pinRequest: StateFlow<Boolean> = _pinRequest
+    fun pinRequestHandled() { _pinRequest.value = false }
+    /** True while the PIN pad is open: no faces are checked behind it and the screensaver waits. */
+    @Volatile private var pinOpen = false
+    fun setPinOpen(open: Boolean) {
+        pinOpen = open
+        recognizer.enabled = !open && (_screen.value == Screen.SCAN || _screen.value == Screen.SAVER)
+        if (!open) touch()
+    }
     private val _lock = MutableStateFlow(settings.lockToApp)
     val lock: StateFlow<Boolean> = _lock
 
@@ -188,14 +199,15 @@ class TerminalCore(val app: Application) {
         }
         recognizer.start()
         lastActivity = System.currentTimeMillis()
-        // a terminal without a gateway cannot let anyone in, so it opens on the Connection settings instead of scanning
-        setScreen(if (settings.isConfigured) Screen.SCAN else Screen.SETTINGS)
+        setScreen(Screen.SCAN)
+        // a terminal without a gateway cannot let anyone in, so it asks for the PIN at once and then opens on Connection
+        if (!settings.isConfigured) _pinRequest.value = true
     }
 
     // ---------------------------------------------------------------- screens
     fun setScreen(s: Screen) {
         _screen.value = s
-        recognizer.enabled = s == Screen.SCAN || s == Screen.SAVER
+        recognizer.enabled = !pinOpen && (s == Screen.SCAN || s == Screen.SAVER)
         if (s == Screen.SCAN) touch()
     }
 
@@ -216,7 +228,7 @@ class TerminalCore(val app: Application) {
                 is ScanUi.Repeat -> if (now - repeatCardAt > 2500 || now >= s.until) _scan.value = ScanUi.Idle
                 else -> {}
             }
-            if (_screen.value == Screen.SCAN && !_faceInView.value && _scan.value == ScanUi.Idle &&
+            if (_screen.value == Screen.SCAN && !pinOpen && !_faceInView.value && _scan.value == ScanUi.Idle &&
                 now - lastActivity > settings.saverSeconds * 1000L) setScreen(Screen.SAVER)
             // a face stayed in front of the camera without any decision
             if (_faceInView.value && !decided && faceSince > 0 && now - faceSince > settings.undecidedTimeoutMs && _screen.value == Screen.SCAN) {

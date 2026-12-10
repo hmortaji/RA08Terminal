@@ -390,7 +390,7 @@ private fun RecognitionTab(core: TerminalCore) {
     var attempts by remember { mutableStateOf(s.recognitionAttempts) }
     Card("Matching") {
         SliderRow("Match strictness", match, 40..95, { match = it; s.matchThreshold = it })
-        SliderRow("Smallest face", minFace, 0..200, { minFace = it; s.minFace = it }, { "$it px" }, step = 10)
+        SliderRow("Smallest face", minFace, 0..200, { minFace = it; s.minFace = it }, { "$it px" }, step = 2)
         ToggleRow("Live person check", "Blocks photos and screens", live) { live = it; s.liveness = it }
         SliderRow("Live check strictness", liveTh, 40..95, { liveTh = it; s.livenessThreshold = it })
         SliderRow("Attempts before not recognised", attempts, 1..10, { attempts = it; s.recognitionAttempts = it })

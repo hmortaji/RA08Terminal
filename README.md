@@ -19,7 +19,7 @@ Loading, screensaver, scanning (live camera and result card) and PIN protected s
 To open settings, tap the gear at the top right of the scanning screen and enter the PIN. The default PIN is 1234. Change it on the Device tab.
 
 ## First setup on a terminal
-While no Gateway ID is set, the app opens on Settings, Connection when it has finished loading, without asking for the PIN, instead of the scanning screen.
+While no Gateway ID is set, the app opens the PIN pad by itself when it has finished loading; the correct PIN leads straight to Settings, Connection. Cancel leaves the scanning screen, which says the terminal is not set up.
 1. Install the APK (see below) and open the app. Allow the camera when asked.
 2. Tap the gear, enter the PIN, open Connection.
 3. Enter the Gateway ID. If the gateway knows this terminal by another serial, enter it in Device serial (leave it empty to use the board serial). Tap Test connection. Each time the app starts it fetches the gateway configuration and switches to the server the gateway reports as `api_endpoint`; "Use default server" goes back to that server.

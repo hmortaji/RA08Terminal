@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,6 +40,10 @@ fun TerminalRoot(core: TerminalCore) {
 private fun Screens(core: TerminalCore) {
     val screen by core.screen.collectAsState()
     var pinOpen by remember { mutableStateOf(false) }
+    val pinRequest by core.pinRequest.collectAsState()
+    // not set up yet: the PIN pad opens by itself at start, and the correct PIN leads to Connection
+    LaunchedEffect(pinRequest) { if (pinRequest) { pinOpen = true; core.pinRequestHandled() } }
+    LaunchedEffect(pinOpen) { core.setPinOpen(pinOpen) }
     BoxWithConstraints(Modifier.fillMaxSize().background(T.bg)) {
         val wide = maxWidth > maxHeight * 1.15f
         val density = LocalDensity.current
