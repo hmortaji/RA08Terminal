@@ -51,6 +51,14 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.random.Random
 
+/** Short date for the scanning screen, such as THU 10 DEC. */
+@Composable
+fun rememberShortDate(): String {
+    var now by remember { mutableStateOf(LocalDate.now()) }
+    LaunchedEffect(Unit) { while (true) { delay(30_000); now = LocalDate.now() } }
+    return now.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)).uppercase()
+}
+
 @Composable
 fun rememberClock(): Triple<String, String, String> {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }

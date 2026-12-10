@@ -195,8 +195,14 @@ section h2{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var
 .scgw{color:#fff;font-weight:400;font-size:16.5px;letter-spacing:.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #sc-clock{font-size:22px;font-weight:500;color:#fff;letter-spacing:-.01em;line-height:1.1}
 .sctime{display:grid;justify-items:end;gap:1px}
-#sc-day{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#9fb6bd;line-height:1}
-.scconn{position:absolute;top:56px;left:0;right:0;display:flex;justify-content:center;z-index:3}
+#sc-day{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#9fb6bd;line-height:1}
+.scconn{position:absolute;top:56px;left:0;right:0;display:flex;justify-content:center;gap:8px;z-index:3}
+/* internet: a Wi-Fi icon, struck through when there is none */
+.net{display:inline-flex;align-items:center;padding:4px 10px;border-radius:99px;color:var(--d-ok);background:rgba(9,40,32,.6);border:1px solid rgba(79,214,164,.3)}
+.net svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.net .slash{display:none}
+.net.off{color:var(--d-bad);background:rgba(5,10,13,.55);border-color:rgba(240,112,95,.38)}
+.net.off .arcs{opacity:.35}.net.off .slash{display:inline}
 #v-scan .conn{font-size:13.5px;padding:5px 12px 5px 10px;gap:8px}
 #v-scan .conn i{width:9px;height:9px}
 #v-scan .conn small{font-size:12px}
@@ -366,6 +372,10 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
         <button class="pill" data-c="reconnecting" aria-pressed="false">Reconnecting</button>
         <button class="pill" data-c="offline" aria-pressed="false">Offline</button>
       </div>
+      <div class="states" id="netctl"><span class="lbl">Internet</span>
+        <button class="pill" data-net="on" aria-pressed="true">On</button>
+        <button class="pill" data-net="off" aria-pressed="false">Off</button>
+      </div>
       <div class="states" id="soundctl"><span class="lbl">Sketch sound</span>
         <button class="pill" data-snd="on" aria-pressed="true">On</button>
         <button class="pill" data-snd="off" aria-pressed="false">Off</button>
@@ -465,10 +475,10 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
             <div class="topgrad"></div>
             <div class="statusbar">
               <span class="scbrand"><svg class="scwm" viewBox="0 0 501 160" role="img" aria-label="Diba Technology"><use href="#dw" width="501" height="160"/></svg><i class="scsep" aria-hidden="true"></i><span class="scgw">Main entrance</span></span>
-              <span style="display:flex;align-items:center;gap:4px"><span class="sctime"><span id="sc-day">Sun</span><span class="mono" id="sc-clock">08:15</span></span>
+              <span style="display:flex;align-items:center;gap:4px"><span class="sctime"><span id="sc-day">Thu 10 Dec</span><span class="mono" id="sc-clock">08:15</span></span>
                 <button class="gear" id="gear" aria-label="Open settings (hold in the real device)" title="Hidden corner on the real device: hold 3 s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.400 15a1.700 1.700 0 0 0 .3 1.800l.1.1a2 2 0 1 1-2.800 2.800l-.1-.1a1.700 1.700 0 0 0-1.800-.3 1.700 1.700 0 0 0-1 1.500V21a2 2 0 1 1-4 0v-.1a1.700 1.700 0 0 0-1.100-1.500 1.700 1.700 0 0 0-1.800.3l-.1.1a2 2 0 1 1-2.800-2.800l.1-.1a1.700 1.700 0 0 0 .3-1.800 1.700 1.700 0 0 0-1.500-1H3a2 2 0 1 1 0-4h.1a1.700 1.700 0 0 0 1.500-1.100 1.700 1.700 0 0 0-.3-1.800l-.1-.1a2 2 0 1 1 2.800-2.800l.1.1a1.700 1.700 0 0 0 1.800.3H9a1.700 1.700 0 0 0 1-1.500V3a2 2 0 1 1 4 0v.1a1.700 1.700 0 0 0 1 1.500 1.700 1.700 0 0 0 1.800-.3l.1-.1a2 2 0 1 1 2.800 2.800l-.1.1a1.700 1.700 0 0 0-.3 1.800V9a1.700 1.700 0 0 0 1.500 1H21a2 2 0 1 1 0 4h-.1a1.700 1.700 0 0 0-1.500 1z"/></svg></button></span>
             </div>
-            <div class="scconn"><span class="conn online" data-conn role="status"></span></div>
+            <div class="scconn"><span class="conn online" data-conn role="status"></span><span class="net" id="sc-net" role="img" aria-label="Internet connected"><svg viewBox="0 0 24 24" aria-hidden="true"><g class="arcs"><path d="M2.5 10.1a13.4 13.4 0 0 1 19 0"/><path d="M5.8 13.4a8.8 8.8 0 0 1 12.4 0"/><path d="M9.1 16.7a4.1 4.1 0 0 1 5.8 0"/><circle cx="12" cy="19.6" r="1.3" fill="currentColor" stroke="none"/></g><path class="slash" d="M4 4l16 16"/></svg></span></div>
             <div class="simtag">Simulated camera</div>
             <div class="oval" id="oval"></div>
             <svg class="brk" viewBox="0 0 190 236" aria-hidden="true"><path d="M4 40V14Q4 4 14 4H40"/><path d="M150 4H176Q186 4 186 14V40"/><path d="M186 196V222Q186 232 176 232H150"/><path d="M40 232H14Q4 232 4 222V196"/></svg>
@@ -661,7 +671,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   var caps={
     loading:'Shown at power on. Each check ticks off as it completes. A slow gateway does not hold up the door.',
     saver:'Near-black to protect the panel. The Diba logo and clock move to a new random place every 5 seconds. The gateway link stays visible top left. Any touch or a face wakes the terminal.',
-    scan:'Live camera with an oval guide. The gateway link pill is always in the top bar. The card at the bottom is the decision, and the lights above the screen repeat it: green for granted, red for anything else. Pick Dark under Room light to see the white light. The gear is hidden on the real device.',
+    scan:'Live camera with an oval guide. The date sits above the clock. The Gateway pill shows the link to the gateway and the Wi-Fi icon beside it shows the internet; pick Off under Internet to see it struck through. The card at the bottom is the decision, and the lights above the screen repeat it: green for granted, red for anything else. Pick Dark under Room light to see the white light. The gear is hidden on the real device.',
     settings:'Hub and spoke. The hub shows a large button per section with its current state. Each button opens its own page with a back arrow to the hub.'
   };
 
@@ -739,7 +749,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   /* clocks */
   function tick(){
     var d=new Date(), t=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
-    $('#sv-clock').textContent=t;$('#sc-clock').textContent=t;$('#sc-day').textContent=d.toLocaleDateString('en-GB',{weekday:'short'});
+    $('#sv-clock').textContent=t;$('#sc-clock').textContent=t;$('#sc-day').textContent=d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}).replace(',','');
     $('#sv-date').textContent=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
   }
   tick();setInterval(tick,15000);
@@ -944,7 +954,9 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
       el.setAttribute('aria-label','Gateway '+d.label.toLowerCase()+', '+d.meta);
       /* the screensaver and scanning pills show no round trip time; settings still do */
       var bare=c==='online'&&el.closest('.saverstat,.scconn');
-      el.innerHTML='<i></i><span>'+d.label+'</span>'+(bare?'':'<small>'+d.meta+'</small>');
+      /* on the scanning screen the pill says Gateway, next to the internet icon */
+      var label=c==='online'&&el.closest('.scconn')?'Gateway':d.label;
+      el.innerHTML='<i></i><span>'+label+'</span>'+(bare?'':'<small>'+d.meta+'</small>');
     });
     $('#st-conn').innerHTML='<i class="dot '+d.dot+'"></i>'+d.st;
     $('#st-ms').textContent=c==='online'?'38 ms':'—';
@@ -952,6 +964,12 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     $$('#connctl .pill').forEach(function(p){p.setAttribute('aria-pressed',String(p.dataset.c===c))});
   }
   $$('#connctl .pill').forEach(function(p){p.onclick=function(){setConn(p.dataset.c)}});
+  function setNet(on){
+    var n=$('#sc-net');n.className='net'+(on?'':' off');
+    n.setAttribute('aria-label',on?'Internet connected':'No internet');
+    $$('#netctl .pill').forEach(function(p){p.setAttribute('aria-pressed',String((p.dataset.net==='on')===on))});
+  }
+  $$('#netctl .pill').forEach(function(p){p.onclick=function(){setNet(p.dataset.net==='on')}});
   setConn('online');
 
   go('loading');

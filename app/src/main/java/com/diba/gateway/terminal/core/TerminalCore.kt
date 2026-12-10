@@ -17,6 +17,7 @@ import com.diba.gateway.terminal.device.DarkDetector
 import com.diba.gateway.terminal.device.DeviceInfo
 import com.diba.gateway.terminal.device.Door
 import com.diba.gateway.terminal.device.Leds
+import com.diba.gateway.terminal.device.NetworkMonitor
 import com.diba.gateway.terminal.device.Sounds
 import com.diba.gateway.terminal.face.CameraSource
 import com.diba.gateway.terminal.face.FaceEngine
@@ -47,6 +48,7 @@ class TerminalCore(val app: Application) {
     val device = DeviceInfo(app, settings)
     val door = Door(app)
     val leds = Leds(app)
+    val network = NetworkMonitor(app)
     val sounds = Sounds(app, settings)
     val engine = FaceEngine(app, settings)
     val api = GatewayApi(settings, device)

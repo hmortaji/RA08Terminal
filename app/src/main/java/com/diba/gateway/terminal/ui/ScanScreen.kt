@@ -1,5 +1,6 @@
 package com.diba.gateway.terminal.ui
 
+import com.diba.gateway.terminal.data.LinkState
 import com.diba.gateway.terminal.device.Sounds
 import android.view.TextureView
 import androidx.compose.animation.animateColorAsState
@@ -90,7 +91,9 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
     val link by core.link.collectAsState()
     val latency by core.latency.collectAsState()
     val problem by core.engineProblem.collectAsState()
-    val (clock, _, day) = rememberClock()
+    val (clock, _, _) = rememberClock()
+    val shortDate = rememberShortDate()
+    val internet by core.network.internet.collectAsState()
 
     val accent = when (val s = scan) {
         is ScanUi.Granted -> T.ok
@@ -184,9 +187,11 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
                 Txt(core.settings.doorName, size = 13, color = Color.White, weight = FontWeight.Normal, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ConnPill(link, 0, dark = true)
+                ConnPill(link, 0, dark = true, onlineLabel = "Gateway")
+                // reaching the gateway also proves the internet works, for networks where Android cannot run its own check
+                InternetPill(internet || link == LinkState.ONLINE)
                 Column(horizontalAlignment = Alignment.End) {
-                    Txt(day.uppercase(), size = 10, color = Color(0xFF8FA8B0), weight = FontWeight.SemiBold, spacing = 1.2f)
+                    Txt(shortDate, size = 10, color = Color(0xFF8FA8B0), weight = FontWeight.SemiBold, spacing = 0.8f)
                     Txt(clock, size = 13, color = Color(0xFFDCEBEF), mono = true)
                 }
                 SettingsButton(onOpenSettings)
