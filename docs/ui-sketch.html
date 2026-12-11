@@ -299,6 +299,41 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
 .filters{display:flex;gap:6px;flex-wrap:wrap}
 .note{font-size:12px;color:var(--d-warn);background:rgba(243,182,78,.1);border-radius:10px;padding:8px 10px}
 
+/* voice messages: one row per terminal event, each with its own switch and editable line */
+.seg{display:flex;padding:3px;border-radius:12px;background:var(--d-bg);border:1px solid var(--d-line)}
+.seg button{all:unset;box-sizing:border-box;cursor:pointer;flex:1;text-align:center;min-height:38px;line-height:38px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--d-mute)}
+.seg button[aria-pressed="true"]{background:var(--d-panel);color:var(--d-fg)}
+.seg button:focus-visible{outline:2px solid var(--d-brand);outline-offset:1px}
+.vm{border-top:1px solid var(--d-line);padding:6px 0 8px}
+.vm:first-child{border-top:0}
+.vmh{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:center;min-height:44px}
+.vmh i{width:10px;height:10px;border-radius:50%;background:var(--d-mute)}
+.vmh i.ok{background:var(--d-ok)}.vmh i.bad{background:var(--d-bad)}.vmh i.warn{background:var(--d-warn)}.vmh i.sys{background:var(--d-brand)}
+.vmh b{display:block;font-size:14.5px;font-weight:600}.vmh small{display:block;color:var(--d-mute);font-size:12px;line-height:1.3}
+.vmq{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;width:calc(100% - 20px);margin-left:20px;min-height:40px;padding:8px 10px;border-radius:10px;background:var(--d-bg);border:1px dashed var(--d-line);font-size:13.5px;color:var(--d-fg)}
+.vmq:hover,.vmq:focus-visible{border-color:var(--d-brand);outline:none}
+.vmq span{flex:1;min-width:0}
+.vmq svg{width:16px;height:16px;flex:none;color:var(--d-mute);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.vmq .tk{font-family:var(--f-mono);font-size:12px;color:var(--d-brand);background:rgba(42,180,238,.12);border-radius:5px;padding:0 4px}
+.vm.off .vmq{opacity:.45;border-style:solid}
+.vm.off .vmh b{color:var(--d-mute)}
+.vme{display:none;gap:8px;margin:8px 0 0 20px}
+.vm.open .vme{display:grid;animation:hubin .18s ease-out}
+.vm.open .vmq{display:none}
+textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-height:1.4}
+.toks{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.toks span{font-size:12px;color:var(--d-mute)}
+.tok{all:unset;box-sizing:border-box;cursor:pointer;min-height:32px;padding:0 10px;display:inline-flex;align-items:center;border-radius:8px;font-family:var(--f-mono);font-size:12px;color:var(--d-brand);background:rgba(42,180,238,.12)}
+.tok:focus-visible{outline:2px solid var(--d-brand)}
+.vrow{display:flex;gap:8px}
+.vrow .dbtn{flex:1}
+.card.dim>*:not(h4){opacity:.42;pointer-events:none}
+[dir="rtl"].vmq,[dir="rtl"].inp{font-family:system-ui,"Segoe UI",Tahoma,sans-serif}
+.saying{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;max-width:428px}
+.saying svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.saying[hidden]{display:none}
+.saying.mute{color:var(--muted)}.saying.mute svg{stroke:var(--muted)}
+
 /* pin */
 #pin{position:absolute;inset:0;background:var(--d-bg);z-index:8;display:none;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px}
 #pin.on{display:flex}
@@ -358,6 +393,9 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
         <button class="pill" data-c="online" aria-pressed="true">Online</button>
         <button class="pill" data-c="reconnecting" aria-pressed="false">Reconnecting</button>
         <button class="pill" data-c="offline" aria-pressed="false">Offline</button>
+      </div>
+      <div class="states" id="hearctl"><span class="lbl">Sketch sound</span>
+        <button class="pill" id="hear" aria-pressed="false">Play voice lines aloud</button>
       </div>
     </div>
 
@@ -472,7 +510,8 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
               <button class="hubbtn" data-open="door"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><circle cx="14.500" cy="12" r=".8" fill="currentColor"/></svg></span><span class="ht"><b>Door</b><small>Relay open for 3 s</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="recog"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M9 9.500v.5M15 9.500v.5M9.500 15a3.500 3.500 0 0 0 5 0"/></svg></span><span class="ht"><b>Recognition</b><small>Strictness 65 &middot; live check on</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="disp"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><span class="ht"><b>Display</b><small>Screensaver after 60 s</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-              <button class="hubbtn" data-open="dev"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.500" width="12" height="19" rx="2"/><path d="M10.500 18.500h3"/></svg></span><span class="ht"><b>Device</b><small>RA08 &middot; app 0.1</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+              <button class="hubbtn" data-open="voice"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M15.500 8.500a5 5 0 0 1 0 7M18.500 5.500a9 9 0 0 1 0 13"/></svg></span><span class="ht"><b>Voice</b><small id="hub-voice">On &middot; 7 of 8 messages</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+              <button class="hubbtn wide" data-open="dev"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.500" width="12" height="19" rx="2"/><path d="M10.500 18.500h3"/></svg></span><span class="ht"><b>Device</b><small>RA08 &middot; app 0.1</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
             </div>
 
             <div class="setbody" data-body="conn">
@@ -567,8 +606,23 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
               <div class="card"><h4>Screen</h4>
                 <div class="field"><label for="d-br">Brightness</label><div class="rng"><input type="range" id="d-br" min="10" max="100" value="80"><output id="d-br-o">80%</output></div></div>
                 <div class="trow"><div class="t">Show name when access is granted</div><button class="sw" role="switch" aria-checked="true" aria-label="Show name"></button></div>
-                <div class="trow"><div class="t">Voice and sounds</div><button class="sw" role="switch" aria-checked="false" aria-label="Voice and sounds"></button></div>
                 <div class="field"><label for="d-lang">Language</label><select class="inp" id="d-lang"><option>English</option><option>Arabic</option></select></div>
+              </div>
+            </div>
+
+            <div class="setbody" data-body="voice">
+              <div class="card"><h4>Voice</h4>
+                <div class="trow"><div class="t">Speak results<small>Say a short line after each decision</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Speak results" id="v-master"></button></div>
+                <div class="field"><label for="v-vol">Volume</label><div class="rng"><input type="range" id="v-vol" min="0" max="100" value="70"><output id="v-vol-o">70%</output></div></div>
+                <div class="field"><label for="v-rate">Speed</label><div class="rng"><input type="range" id="v-rate" min="6" max="14" value="10"><output id="v-rate-o">1.0&times;</output></div></div>
+                <div class="trow"><div class="t">Tone before speaking<small>A short chime, so the line is not missed</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Tone before speaking" id="v-tone"></button></div>
+                <div class="trow"><div class="t">Wait before repeating<small>Same person, same message</small></div><select class="inp" id="v-gap" style="width:auto;min-width:104px" aria-label="Wait before repeating"><option>No wait</option><option selected>10 s</option><option>30 s</option><option>1 min</option></select></div>
+              </div>
+              <div class="card" id="v-msgcard"><h4>Messages</h4>
+                <div class="seg" role="group" aria-label="Message language"><button aria-pressed="true" data-lang="en">English</button><button aria-pressed="false" data-lang="ar">العربية</button></div>
+                <p class="hint">Tap a line to change it. Each event can be turned off on its own. <span class="mono">{name}</span>, <span class="mono">{door}</span> and <span class="mono">{time}</span> are filled in when it is spoken.</p>
+                <div class="list" id="vmlist"></div>
+                <button class="dbtn" id="v-resetall">Reset all to default</button>
               </div>
             </div>
 
@@ -593,6 +647,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
         </div>
 
       </div></div>
+      <div class="saying" id="saying" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M15.500 8.500a5 5 0 0 1 0 7"/></svg><bdi id="saying-t"></bdi></div>
       <div class="cap" id="cap"></div>
       <div class="cap mono" style="font-size:11.5px">Panel: 720 &times; 1280 px portrait, 160 dpi, 8 inch. 1 sketch px = 1.8 dp on the device.</div>
     </div>
@@ -610,6 +665,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
       <div><h3>One job on screen</h3><p>The scanning screen shows only the camera and the answer. The result card names the person and states what the door did, with a colour that reads from across the room.</p></div>
       <div><h3>Link status is always on screen</h3><p>A connection pill sits on the screensaver and the scanning screen at all times: green when online, amber while reconnecting, red when offline with the number of events queued. A missing link never blocks the door.</p></div>
       <div><h3>Settings stay out of the way</h3><p>There is no visible settings button for visitors. A PIN protects every section, and all controls are at least 44 px tall for gloved or hurried hands.</p></div>
+      <div><h3>A voice line per event</h3><p>Every decision has its own spoken message that can be turned off or reworded, in English and Arabic. Names are filled in only where the line asks for <span class="mono">{name}</span>, so a denied stranger never hears someone else's name.</p></div>
       <div><h3>Failed photos are visible</h3><p>The Users section lists who could not be enrolled and why, so the problem is fixed by a new photo and not discovered at the door.</p></div>
     </div>
   </section>
@@ -624,7 +680,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     loading:'Shown at power on. Each check ticks off as it completes. A slow gateway does not hold up the door.',
     saver:'Near-black to protect the panel. The Diba logo and clock move to a new random place every 5 seconds. The gateway link stays visible top left. Any touch or a face wakes the terminal.',
     scan:'Live camera with an oval guide. The gateway link pill is always in the top bar. The card at the bottom is the decision. The gear is hidden on the real device.',
-    settings:'Hub and spoke. The hub shows a large button per section with its current state. Each button opens its own page with a back arrow to the hub.'
+    settings:'Hub and spoke. The hub shows a large button per section with its current state. Each button opens its own page with a back arrow to the hub. Voice holds one message per event: switch each on or off, tap the line to edit it.'
   };
 
   /* scale the 400x711 panel to the space available */
@@ -643,7 +699,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   function later(fn,ms){timers.push(setTimeout(fn,ms))}
 
   function go(name,state){
-    current=name; clearTimers();
+    current=name; clearTimers(); $('#saying').hidden=true;
     Object.keys(views).forEach(function(k){views[k].classList.toggle('on',k===name)});
     $$('.navbtn').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.go===name))});
     $('#cap').textContent=caps[name];
@@ -662,8 +718,8 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     var defs={
       loading:[['Replay','replay']],
       saver:[],
-      scan:[['Looking','idle'],['Granted','ok'],['Not recognised','bad'],['Outside hours','hours'],['Live check failed','live']],
-      settings:[['Hub','open'],['Section page','sec'],['PIN screen','pin']]
+      scan:[['Looking','idle'],['Granted','ok'],['Not recognised','bad'],['Outside hours','hours'],['Access ended','expired'],['Not started yet','notyet'],['Not allowed','inactive'],['Live check failed','live'],['Remote open','remote']],
+      settings:[['Hub','open'],['Section page','sec'],['Voice page','voice'],['PIN screen','pin']]
     }[name]||[];
     if(!defs.length){el.innerHTML='<span class="lbl">Tap the panel to wake it</span>';return}
     var l=document.createElement('span');l.className='lbl';l.textContent='State';el.appendChild(l);
@@ -673,7 +729,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
         $$('.pill',el).forEach(function(x){x.setAttribute('aria-pressed','false')});b.setAttribute('aria-pressed','true');
         if(name==='loading')runLoading();
         else if(name==='scan')setScan(d[1]);
-        else if(name==='settings'){if(d[1]==='pin'){showPin()}else{$('#pin').classList.remove('on');d[1]==='sec'?openSec('users'):showHub()}}
+        else if(name==='settings'){if(d[1]==='pin'){showPin()}else{$('#pin').classList.remove('on');d[1]==='sec'?openSec('users'):d[1]==='voice'?openSec('voice'):showHub()}}
       };
       el.appendChild(b);
     });
@@ -755,17 +811,22 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     if(s==='ok'){oc='ok';rc='ok';html='<div class="row"><span class="badge ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#e2b48f;--hr:#4a2e1f;--cl:#6c8fd0"/></svg></span><div><h3>Welcome, Jane Doe</h3><p>Main entrance &middot; <span class="mono">08:15</span></p></div></div><div class="chips"><span class="chip ok">Door open</span><span class="chip mono">match 82</span></div><div class="count run"><i></i></div>'}
     if(s==='bad'){oc='bad';rc='bad';html='<div class="row"><span class="badge">'+icons.bad+'</span><div><h3>Not recognised</h3><p>Ask reception to add or update your photo</p></div></div>'}
     if(s==='hours'){oc='warn';rc='warn';html='<div class="row"><span class="badge">'+icons.warn+'</span><div><h3>Outside your hours</h3><p>Maria Kovac &middot; access is allowed 07:00 to 19:00</p></div></div>'}
+    if(s==='expired'){oc='warn';rc='warn';html='<div class="row"><span class="badge">'+icons.warn+'</span><div><h3>Access has ended</h3><p>Maria Kovac</p></div></div>'}
+    if(s==='notyet'){oc='warn';rc='warn';html='<div class="row"><span class="badge">'+icons.warn+'</span><div><h3>Access has not started</h3><p>Maria Kovac</p></div></div>'}
+    if(s==='inactive'){oc='warn';rc='warn';html='<div class="row"><span class="badge">'+icons.warn+'</span><div><h3>Access not allowed</h3><p>Maria Kovac</p></div></div>'}
+    if(s==='remote'){oc='ok';rc='ok';html='<div class="row"><span class="badge">'+icons.ok+'</span><div><h3>Door opened</h3><p>Opened remotely by an admin</p></div></div>'}
     if(s==='live'){oc='warn';rc='warn';html='<div class="row"><span class="badge">'+icons.warn+'</span><div><h3>Look at the camera</h3><p>Please face the screen directly, without a photo or phone</p></div></div>'}
     o.className='oval '+oc; r.className='result '+rc; r.innerHTML=html;
     var v=$('#v-scan'); v.className='view on'+(oc?' '+oc:'');
     r.style.animation='none'; void r.offsetWidth; r.style.animation='rise .35s ease-out';
     var rp=$('#ripple'), bu=$('#burst'); rp.classList.remove('go'); bu.classList.remove('go'); void rp.offsetWidth;
     if(oc){rp.classList.add('go')} if(oc==='ok'){bu.classList.add('go')}
+    voiceFor(s);
   }
   $('#gear').onclick=function(){go('settings','pin')};
 
   /* settings */
-  var secTitles={conn:'Connection',users:'Users',logs:'Logs',door:'Door',recog:'Recognition',disp:'Display',dev:'Device'};
+  var secTitles={conn:'Connection',users:'Users',logs:'Logs',door:'Door',recog:'Recognition',disp:'Display',voice:'Voice',dev:'Device'};
   function openSec(k){
     $('#hub').classList.remove('on');
     $$('.setbody').forEach(function(b){b.classList.toggle('on',b.dataset.body===k);if(b.dataset.body===k)b.scrollTop=0});
@@ -787,6 +848,8 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   bind('#m-lv','#m-lv-o',function(v){return v});
   bind('#d-to','#d-to-o',function(v){return v+' s'});
   bind('#d-br','#d-br-o',function(v){return v+'%'});
+  bind('#v-vol','#v-vol-o',function(v){return v+'%'});
+  bind('#v-rate','#v-rate-o',function(v){return (v/10).toFixed(1)+'\u00d7'});
   $('#r-test').onclick=function(){
     var m=$('#r-msg'), n=$('#r-time').value; m.style.color='var(--d-ok)'; m.textContent='Relay on. Closing in '+n+' s.';
     clearTimeout(window.__rt); window.__rt=setTimeout(function(){m.style.color='';m.textContent='Relay closed.'},n*1000);
@@ -802,6 +865,77 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     $$('#keepf .pill').forEach(function(x){x.setAttribute('aria-pressed','false');x.style.background='var(--d-panel)';x.style.color='var(--d-fg)'});
     p.setAttribute('aria-pressed','true');p.style.background='var(--d-brand)';p.style.color='#04232d';
   }});
+
+  /* voice messages */
+  var VM=[
+    {k:'ok',c:'ok',t:'Access granted',w:'Face matched and the door opened',en:'Welcome, {name}',ar:'أهلاً {name}'},
+    {k:'bad',c:'bad',t:'Not recognised',w:'No enrolled face matched',en:'Sorry, I do not recognise you. Please see reception.',ar:'عذراً، لم يتم التعرف عليك. يرجى مراجعة الاستقبال.'},
+    {k:'hours',c:'warn',t:'Outside allowed hours',w:'Known person, outside their schedule',en:'Sorry {name}, access is not allowed at this time.',ar:'عذراً {name}، الدخول غير مسموح في هذا الوقت.'},
+    {k:'expired',c:'warn',t:'Access has ended',w:'Their valid-to date has passed',en:'Your access has ended. Please see reception.',ar:'انتهت صلاحية دخولك. يرجى مراجعة الاستقبال.'},
+    {k:'notyet',c:'warn',t:'Access not started',w:'Their valid-from date is still ahead',en:'Your access has not started yet.',ar:'لم تبدأ صلاحية دخولك بعد.'},
+    {k:'inactive',c:'warn',t:'Access not allowed',w:'Person is turned off on the gateway',en:'Access not allowed. Please see reception.',ar:'الدخول غير مسموح. يرجى مراجعة الاستقبال.'},
+    {k:'live',c:'warn',t:'Live check failed',w:'A photo or screen was held up',en:'Please look straight at the camera.',ar:'يرجى النظر مباشرة إلى الكاميرا.'},
+    {k:'remote',c:'sys',t:'Door opened remotely',w:'An admin opened the door from the portal',en:'Door open.',ar:'الباب مفتوح.',off:1}
+  ];
+  var vLang='en', vState={};
+  VM.forEach(function(m){vState[m.k]={on:!m.off,en:m.en,ar:m.ar}});
+  var sample={name:'Jane Doe',door:'Main entrance',time:'08:15'};
+  var who={ok:'Jane Doe',hours:'Maria Kovac',expired:'Maria Kovac',notyet:'Maria Kovac',inactive:'Maria Kovac'};
+  function esc(t){return t.replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function fill(t,name){return t.replace(/\{(name|door|time)\}/g,function(_,k){return k==='name'?(name||sample.name):sample[k]})}
+  function pretty(t){return esc(t).replace(/\{(name|door|time)\}/g,'<span class="tk">{$1}</span>')}
+  var spk='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M15.500 8.500a5 5 0 0 1 0 7"/></svg>';
+  function voiceOn(){return $('#v-master').getAttribute('aria-checked')==='true'}
+  function speak(text){
+    if(!window.speechSynthesis)return;
+    speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(text); u.lang=vLang==='ar'?'ar-AE':'en-GB';
+    u.volume=$('#v-vol').value/100; u.rate=$('#v-rate').value/10; speechSynthesis.speak(u);
+  }
+  function hubVoice(){
+    var n=VM.filter(function(m){return vState[m.k].on}).length;
+    $('#hub-voice').innerHTML=voiceOn()?'On &middot; '+n+' of '+VM.length+' messages':'Off';
+    $('#v-msgcard').classList.toggle('dim',!voiceOn());
+  }
+  function renderVM(){
+    var L=$('#vmlist'), open=($('.vm.open',L)||{}).dataset; open=open&&open.k; L.innerHTML='';
+    var dir=vLang==='ar'?' dir="rtl"':'';
+    VM.forEach(function(m){
+      var st=vState[m.k], row=document.createElement('div');
+      row.className='vm'+(st.on?'':' off')+(open===m.k?' open':''); row.dataset.k=m.k;
+      row.innerHTML='<div class="vmh"><i class="'+m.c+'"></i><div><b>'+m.t+'</b><small>'+m.w+'</small></div>'+
+        '<button class="sw" role="switch" aria-checked="'+st.on+'" aria-label="Speak when: '+m.t+'"></button></div>'+
+        '<button class="vmq"'+dir+' aria-label="Edit message for '+m.t+'">'+spk+'<span>'+pretty(st[vLang])+'</span></button>'+
+        '<div class="vme"><textarea class="inp" rows="2"'+dir+' aria-label="Message for '+m.t+'">'+esc(st[vLang])+'</textarea>'+
+        '<div class="toks"><span>Insert</span><button class="tok" data-t="{name}">{name}</button><button class="tok" data-t="{door}">{door}</button><button class="tok" data-t="{time}">{time}</button></div>'+
+        '<div class="vrow"><button class="dbtn sm" data-a="play">Play</button><button class="dbtn sm" data-a="reset">Default</button><button class="dbtn sm pri" data-a="done">Done</button></div></div>';
+      var ta=$('textarea',row);
+      $('.sw',row).onclick=function(){st.on=!st.on;renderVM();hubVoice()};
+      $('.vmq',row).onclick=function(){$$('.vm.open',L).forEach(function(x){x.classList.remove('open')});row.classList.add('open');ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)};
+      ta.oninput=function(){st[vLang]=ta.value};
+      $$('.tok',row).forEach(function(b){b.onclick=function(){var a=ta.selectionStart,z=ta.selectionEnd;ta.value=ta.value.slice(0,a)+b.dataset.t+ta.value.slice(z);st[vLang]=ta.value;ta.focus();ta.setSelectionRange(a+b.dataset.t.length,a+b.dataset.t.length)}});
+      $$('.vrow .dbtn',row).forEach(function(b){b.onclick=function(){
+        if(b.dataset.a==='play')speak(fill(ta.value,who[m.k]));
+        if(b.dataset.a==='reset'){ta.value=m[vLang];st[vLang]=m[vLang]}
+        if(b.dataset.a==='done'){if(!ta.value.trim()){ta.value=m[vLang];st[vLang]=m[vLang]}row.classList.remove('open');renderVM()}
+      }});
+      L.appendChild(row);
+    });
+  }
+  $$('.seg button').forEach(function(b){b.onclick=function(){vLang=b.dataset.lang;$$('.seg button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});renderVM()}});
+  $('#v-master').addEventListener('click',function(){setTimeout(hubVoice,0)});
+  $('#v-resetall').onclick=function(){VM.forEach(function(m){vState[m.k]={on:!m.off,en:m.en,ar:m.ar}});renderVM();hubVoice()};
+  $('#hear').onclick=function(){var b=$('#hear'),on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));if(!on&&window.speechSynthesis)speechSynthesis.cancel()};
+  function voiceFor(s){
+    var box=$('#saying'), t=$('#saying-t'), st=vState[s];
+    if(!st){box.hidden=true;return}
+    box.hidden=false;
+    if(!voiceOn()){box.className='saying mute';t.textContent='Silent: Speak results is off';return}
+    if(!st.on){box.className='saying mute';t.textContent='Silent: this message is turned off';return}
+    var line=fill(st[vLang],who[s]); box.className='saying'; t.textContent='Says: “'+line+'”';
+    if($('#hear').getAttribute('aria-pressed')==='true')speak(line);
+  }
+  renderVM(); hubVoice();
 
   /* PIN pad */
   var entered='';
