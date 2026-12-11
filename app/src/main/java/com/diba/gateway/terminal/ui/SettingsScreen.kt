@@ -232,8 +232,9 @@ private fun ConnectionTab(core: TerminalCore) {
             DButton("Use default server", { url = s.defaultServer }, small = true)
         }
         Txt(url.trim().trimEnd('/') + "/api/gateway/edge/users", size = 11, color = T.fg, mono = true)
-        Field("Device serial", serial, { serial = it }, mono = true, hint = core.device.hardwareSerial)
-        Txt("Leave empty to use this terminal's own serial, ${core.device.hardwareSerial}", size = 11, color = T.mute)
+        // read-only: the serial identifies this terminal to the gateway, so it is not edited here
+        Field("Device serial", core.device.serial, {}, mono = true, readOnly = true)
+        Txt("Sent to the gateway as x-device-serial.", size = 11, color = T.mute)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DButton("Test connection", {
                 core.saveConnection(gw, url, serial); msg = "Testing…"

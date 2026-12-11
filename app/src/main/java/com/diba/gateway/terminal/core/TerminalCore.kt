@@ -15,6 +15,7 @@ import com.diba.gateway.terminal.data.StepState
 import com.diba.gateway.terminal.data.VoiceEvent
 import com.diba.gateway.terminal.device.DeviceInfo
 import com.diba.gateway.terminal.device.Door
+import com.diba.gateway.terminal.device.Leds
 import com.diba.gateway.terminal.device.Voice
 import com.diba.gateway.terminal.face.CameraSource
 import com.diba.gateway.terminal.face.FaceEngine
@@ -44,6 +45,7 @@ class TerminalCore(val app: Application) {
     val db = Db(app)
     val device = DeviceInfo(app, settings)
     val door = Door(app)
+    val leds = Leds(app)
     val engine = FaceEngine(app, settings)
     val api = GatewayApi(settings, device)
     val photos = PhotoStore(app)
@@ -122,6 +124,7 @@ class TerminalCore(val app: Application) {
         try {
             device.applyKiosk(settings.lockToApp)
             saverBackground.start(scope)
+            leds.start(scope)
             step(0, StepState.RUNNING)
             val start = engine.start()
             if (start.started) {
@@ -232,6 +235,7 @@ class TerminalCore(val app: Application) {
         if (person == null) { rejected(false); return }
         when (val v = Rules.check(person, db.rules(), now)) {
             Rules.Verdict.ALLOWED -> {
+                leds.onDecision(settings.relaySeconds * 1000L + 500)
                 val opened = door.open(settings.relaySeconds)
                 lastGrantAt = now
                 _scan.value = ScanUi.Granted(person.name, score.toInt(), settings.relaySeconds, now, settings.showName, person.personId)
@@ -261,6 +265,7 @@ class TerminalCore(val app: Application) {
     }
 
     private fun deny(title: String, detail: String, warning: Boolean, type: String, personId: String?, who: String, score: Float, reason: String) {
+        leds.onDecision(DENY_LED_MS)
         lastDeniedAt = System.currentTimeMillis()
         _scan.value = ScanUi.Denied(title, detail, warning, lastDeniedAt)
         logEvent(type, personId, who, score, reason, false)
@@ -315,7 +320,9 @@ class TerminalCore(val app: Application) {
     // ---------------------------------------------------------------- remote commands and settings actions
     private fun command(type: String, args: JSONObject): Pair<Boolean, String> = when (type) {
         "open_door" -> {
-            val ok = door.open(args.optInt("durationSeconds", settings.relaySeconds))
+            val secs = args.optInt("durationSeconds", settings.relaySeconds)
+            leds.onDecision(secs * 1000L + 500)
+            val ok = door.open(secs)
             if (ok) voice.say(VoiceEvent.REMOTE_OPEN)
             val id = UUID.randomUUID().toString()
             db.addLog("sys", "Remote command", "Open door by admin")
@@ -353,7 +360,7 @@ class TerminalCore(val app: Application) {
         return try { ctx.startActivity(intent); true } catch (e: Exception) { device.applyKiosk(settings.lockToApp); false }
     }
 
-    fun testRelay(): Boolean = door.open(settings.relaySeconds)
+    fun testRelay(): Boolean { leds.onDecision(settings.relaySeconds * 1000L + 500); return door.open(settings.relaySeconds) }
     fun applyBrightness() { _brightness.value = settings.brightness }
     fun applyKiosk() { _lock.value = settings.lockToApp; device.applyKiosk(settings.lockToApp) }
     fun applyBoot() { device.setStartAtBoot(settings.startAtBoot) }
@@ -372,5 +379,7 @@ class TerminalCore(val app: Application) {
         /** Per-person messages the gateway service sends when users change; each burst leads to one users sync. */
         val PERSON_PUSH = setOf("create_person", "merge_face", "delete_face", "assign_user")
         const val PERSON_PUSH_QUIET_MS = 8_000L
+        /** How long white stays off after a denial, while the red LED may be lit (matches the denied card). */
+        const val DENY_LED_MS = 3_500L
     }
 }
