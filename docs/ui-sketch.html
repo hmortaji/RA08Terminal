@@ -613,9 +613,13 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
             <div class="setbody" data-body="voice">
               <div class="card"><h4>Voice</h4>
                 <div class="trow"><div class="t">Speak results<small>Say a short line after each decision</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Speak results" id="v-master"></button></div>
+                <div class="field"><label>Voice</label><div class="seg" role="group" aria-label="Voice" id="v-voice"><button aria-pressed="true" data-v="f">Female</button><button aria-pressed="false" data-v="m">Male</button></div></div>
+                <div class="field"><label for="v-pitch">Pitch</label><div class="rng"><input type="range" id="v-pitch" min="5" max="15" value="10"><output id="v-pitch-o">Normal</output></div></div>
                 <div class="field"><label for="v-vol">Volume</label><div class="rng"><input type="range" id="v-vol" min="0" max="100" value="70"><output id="v-vol-o">70%</output></div></div>
                 <div class="field"><label for="v-rate">Speed</label><div class="rng"><input type="range" id="v-rate" min="6" max="14" value="10"><output id="v-rate-o">1.0&times;</output></div></div>
-                <div class="trow"><div class="t">Tone before speaking<small>A short chime, so the line is not missed</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Tone before speaking" id="v-tone"></button></div>
+                <button class="dbtn" id="v-preview">Preview voice</button>
+                <p class="hint">The voices on offer come from the terminal's text-to-speech engine. If the chosen voice is not installed for a language, the engine's default voice is used.</p>
+                <div class="trow"><div class="t">Chime before speaking<small>A short sound, so the line is not missed</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Chime before speaking" id="v-tone"></button></div>
                 <div class="trow"><div class="t">Wait before repeating<small>Same person, same message</small></div><select class="inp" id="v-gap" style="width:auto;min-width:104px" aria-label="Wait before repeating"><option>No wait</option><option selected>10 s</option><option>30 s</option><option>1 min</option></select></div>
               </div>
               <div class="card" id="v-msgcard"><h4>Messages</h4>
@@ -849,6 +853,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
   bind('#d-to','#d-to-o',function(v){return v+' s'});
   bind('#d-br','#d-br-o',function(v){return v+'%'});
   bind('#v-vol','#v-vol-o',function(v){return v+'%'});
+  bind('#v-pitch','#v-pitch-o',function(v){v=+v;return v===10?'Normal':v<10?(v<=7?'Deep':'Lower'):(v>=13?'Bright':'Higher')});
   bind('#v-rate','#v-rate-o',function(v){return (v/10).toFixed(1)+'\u00d7'});
   $('#r-test').onclick=function(){
     var m=$('#r-msg'), n=$('#r-time').value; m.style.color='var(--d-ok)'; m.textContent='Relay on. Closing in '+n+' s.';
@@ -890,7 +895,13 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
     if(!window.speechSynthesis)return;
     speechSynthesis.cancel();
     var u=new SpeechSynthesisUtterance(text); u.lang=vLang==='ar'?'ar-AE':'en-GB';
-    u.volume=$('#v-vol').value/100; u.rate=$('#v-rate').value/10; speechSynthesis.speak(u);
+    u.volume=$('#v-vol').value/100; u.rate=$('#v-rate').value/10; u.pitch=$('#v-pitch').value/10;
+    var want=$('#v-voice button[aria-pressed="true"]').dataset.v, lp=u.lang.slice(0,2);
+    var vs=speechSynthesis.getVoices().filter(function(v){return v.lang.slice(0,2)===lp});
+    var re=want==='m'?/male|man|david|george|daniel|james|ryan|guy|hamed|naayf/i:/female|woman|zira|hazel|susan|libby|sonia|samantha|hoda|salma|laila/i;
+    var pick=vs.filter(function(v){return re.test(v.name)&&!(want==='m'&&/female/i.test(v.name))})[0];
+    if(pick)u.voice=pick;
+    speechSynthesis.speak(u);
   }
   function hubVoice(){
     var n=VM.filter(function(m){return vState[m.k].on}).length;
@@ -922,7 +933,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
       L.appendChild(row);
     });
   }
-  $$('.seg button').forEach(function(b){b.onclick=function(){vLang=b.dataset.lang;$$('.seg button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});renderVM()}});
+  $$('.seg button[data-lang]').forEach(function(b){b.onclick=function(){vLang=b.dataset.lang;$$('.seg button[data-lang]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});renderVM()}});
   $('#v-master').addEventListener('click',function(){setTimeout(hubVoice,0)});
   $('#v-resetall').onclick=function(){VM.forEach(function(m){vState[m.k]={on:!m.off,en:m.en,ar:m.ar}});renderVM();hubVoice()};
   $('#hear').onclick=function(){var b=$('#hear'),on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));if(!on&&window.speechSynthesis)speechSynthesis.cancel()};
@@ -935,6 +946,8 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
     var line=fill(st[vLang],who[s]); box.className='saying'; t.textContent='Says: “'+line+'”';
     if($('#hear').getAttribute('aria-pressed')==='true')speak(line);
   }
+  $$('#v-voice button').forEach(function(b){b.onclick=function(){$$('#v-voice button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))})}});
+  $('#v-preview').onclick=function(){speak(fill(vState.ok[vLang],sample.name))};
   renderVM(); hubVoice();
 
   /* PIN pad */
