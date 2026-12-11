@@ -21,7 +21,7 @@ To open settings, tap the gear at the top right of the scanning screen and enter
 ## First setup on a terminal
 1. Install the APK (see below) and open the app. Allow the camera when asked.
 2. Tap the gear, enter the PIN, open Connection.
-3. Enter the Gateway ID. If the gateway knows this terminal by another serial, enter it in Device serial (leave it empty to use the board serial). Tap Test connection. Each time the app starts it fetches the gateway configuration and switches to the server the gateway reports as `api_endpoint`; "Use default server" goes back to that server.
+3. Enter the Gateway ID. Device serial is read-only and shows the board serial the terminal sends; register that serial on the gateway. Tap Test connection. Each time the app starts it fetches the gateway configuration and switches to the server the gateway reports as `api_endpoint`; "Use default server" goes back to that server.
 
 ## Build
 Use the Java 21 that Gradle already downloaded, because Android Studio's bundled Java is too new for Gradle 8.7.
