@@ -3,6 +3,8 @@ build/
 local.properties
 keystore.properties
 *.jks
+# the shared test signing key, kept in the repo so every build can update the installed app
+!app/terminal.jks
 *.apk
 *.aab
 .idea/
