@@ -90,7 +90,10 @@ class TerminalCore(val app: Application) {
     private val dark = DarkDetector(settings.darkLevel)
     @Volatile private var lastLevelAt = 0L
     @Volatile private var lightTest = false
-    /** Set when the PIN pad should open by itself (at start while the terminal is not set up). The screen clears it. */
+    /**
+     * True while the PIN pad should be up by itself: at start while the terminal is not set up. It stays set until the
+     * pad is closed (right PIN or Cancel), so the pad comes back if Android rebuilds the screen in between.
+     */
     private val _pinRequest = MutableStateFlow(false)
     val pinRequest: StateFlow<Boolean> = _pinRequest
     fun pinRequestHandled() { _pinRequest.value = false }

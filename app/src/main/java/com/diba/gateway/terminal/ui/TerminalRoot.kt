@@ -42,8 +42,8 @@ private fun Screens(core: TerminalCore) {
     var pinOpen by remember { mutableStateOf(false) }
     val pinRequest by core.pinRequest.collectAsState()
     // not set up yet: the PIN pad opens by itself at start, and the correct PIN leads to Connection
-    LaunchedEffect(pinRequest) { if (pinRequest) { pinOpen = true; core.pinRequestHandled() } }
-    LaunchedEffect(pinOpen) { core.setPinOpen(pinOpen) }
+    val showPin = pinOpen || (pinRequest && screen == Screen.SCAN)
+    LaunchedEffect(showPin) { core.setPinOpen(showPin) }
     BoxWithConstraints(Modifier.fillMaxSize().background(T.bg)) {
         val wide = maxWidth > maxHeight * 1.15f
         val density = LocalDensity.current
@@ -60,6 +60,8 @@ private fun Screens(core: TerminalCore) {
                 }
             }
         }
-        if (pinOpen) PinScreen({ core.settings.pin }, onSuccess = { pinOpen = false; core.setScreen(Screen.SETTINGS) }, onCancel = { pinOpen = false })
+        if (showPin) PinScreen({ core.settings.pin },
+            onSuccess = { pinOpen = false; core.pinRequestHandled(); core.setScreen(Screen.SETTINGS) },
+            onCancel = { pinOpen = false; core.pinRequestHandled() })
     }
 }

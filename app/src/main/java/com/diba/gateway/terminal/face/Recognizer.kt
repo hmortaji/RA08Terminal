@@ -93,7 +93,8 @@ class Recognizer(
                 val rot = rotation()
                 val det = h.feedFrame(FacePassImage(buf, frameW, frameH, rot, FacePassImageType.NV21))
                 val count = det?.faceList?.size ?: 0
-                if (count > 0) keepSnapshot(buf, frameW, frameH, uprightRotation())
+                // turned by the same rotation the face engine uses; the "upright" rotation left them upside down on the RA08
+                if (count > 0) keepSnapshot(buf, frameW, frameH, rot)
                 frameBusy = false
                 listener.onFaces(count)
                 if (det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > JOB_INTERVAL_MS) {

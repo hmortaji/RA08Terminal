@@ -75,23 +75,39 @@ class Voice(ctx: Context, private val settings: Settings) {
 
     private fun apply(lang: String) {
         val locale = locale(lang)
-        val v = pick(locale, settings.voiceMale)
-        if (v != null) tts.voice = v
-        else if (tts.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE && lang == VoiceText.AR) tts.setLanguage(Locale("ar"))
+        // the chosen gender if the engine has it, else any installed voice of the language (en-US when en-GB is missing)
+        val v = pick(locale, settings.voiceMale) ?: pickAny(locale)
+        if (v != null) { tts.voice = v; Log.i("Voice", "voice ${v.name}") }
+        else {
+            // no voice list from the engine: try the language with fallbacks, and keep the engine's own language if none works
+            val tries = if (lang == VoiceText.AR) listOf(locale, Locale("ar"))
+                        else listOf(locale, Locale.getDefault(), Locale.US, Locale.ENGLISH).filter { it.language == "en" }
+            val ok = tries.firstOrNull { usable(tts.setLanguage(it)) }
+            Log.i("Voice", "language ${ok ?: "engine default"}")
+        }
         tts.setPitch(settings.voicePitch / 10f)
         tts.setSpeechRate(settings.voiceRate / 10f)
     }
 
     /** An installed, offline voice for the language that looks like the chosen gender, or null if none does. */
     private fun pick(locale: Locale, male: Boolean): android.speech.tts.Voice? {
-        val all = runCatching { tts.voices }.getOrNull().orEmpty().filter {
-            it.locale.language == locale.language && !it.isNetworkConnectionRequired &&
-                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features
-        }
-        return all.filter { genderOf(it.name) == male }
+        return installed(locale).filter { genderOf(it.name) == male }
             .sortedWith(compareBy({ it.locale.country != locale.country }, { -it.quality }))
             .firstOrNull()
     }
+
+    /** Any installed, offline voice for the language, the same country first. */
+    private fun pickAny(locale: Locale): android.speech.tts.Voice? =
+        installed(locale).sortedWith(compareBy({ it.locale.country != locale.country }, { -it.quality })).firstOrNull()
+
+    private fun installed(locale: Locale): List<android.speech.tts.Voice> = runCatching {
+        tts.voices.orEmpty().filter {
+            it.locale.language == locale.language && !it.isNetworkConnectionRequired &&
+                it.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) != true
+        }
+    }.getOrDefault(emptyList())
+
+    private fun usable(result: Int) = result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
 
     companion object {
         fun locale(lang: String): Locale = if (lang == VoiceText.AR) Locale("ar", "AE") else Locale.UK
