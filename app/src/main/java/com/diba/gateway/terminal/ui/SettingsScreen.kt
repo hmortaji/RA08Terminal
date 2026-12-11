@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,7 +64,7 @@ import java.util.Date
 import java.util.Locale
 
 private val SECTIONS = listOf(
-    "conn" to "Connection", "users" to "Users", "logs" to "Logs", "door" to "Door", "recog" to "Recognition", "disp" to "Display", "dev" to "Device"
+    "conn" to "Connection", "users" to "Users", "logs" to "Logs", "door" to "Door", "recog" to "Recognition", "disp" to "Display", "gen" to "General", "sys" to "System"
 )
 private const val CHEVRON = "M9 6l6 6-6 6"
 private const val BACK = "M15 6l-6 6 6 6"
@@ -72,9 +73,10 @@ private const val BACK = "M15 6l-6 6 6 6"
 @Composable
 fun SettingsScreen(core: TerminalCore, startSection: String? = null, onClose: () -> Unit) {
     var section by rememberSaveable { mutableStateOf(startSection) }
-    BackHandler(enabled = section != null) { section = null }
+    val fb = remember { Feedback() }
+    BackHandler(enabled = section != null && !fb.changePin) { section = null }
 
-    Box(Modifier.fillMaxSize().background(T.bg)) {
+    CompositionLocalProvider(LocalFeedback provides fb) { Box(Modifier.fillMaxSize().background(T.bg)) {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 620.dp).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
@@ -105,12 +107,18 @@ fun SettingsScreen(core: TerminalCore, startSection: String? = null, onClose: ()
                         "door" -> DoorTab(core)
                         "recog" -> RecognitionTab(core)
                         "disp" -> DisplayTab(core)
-                        else -> DeviceTab(core)
+                        "gen" -> GeneralTab(core)
+                        else -> SystemTab(core)
                     }
                 }
             }
         }
-    }
+        FeedbackLayer(fb)
+        if (fb.changePin) {
+            BackHandler { fb.changePin = false }
+            NewPinScreen(onSave = { core.settings.pin = it; fb.changePin = false; fb.toast("PIN changed") }, onCancel = { fb.changePin = false })
+        }
+    } }
 }
 
 @Composable
@@ -121,6 +129,7 @@ private fun Hub(core: TerminalCore, open: (String) -> Unit) {
     var last by remember { mutableStateOf<LogRow?>(null) }
     LaunchedEffect(Unit) { while (true) { last = withContext(Dispatchers.IO) { core.db.logs("all", 1).firstOrNull() }; delay(2000) } }
     val sys = remember { core.device.system(core.engine.licensed, core.engine.version) }
+    val zone = remember { Storage.offset(java.util.TimeZone.getDefault()) }
 
     val tiles = listOf(
         Triple("users", "Users", "${info.enrolled} faces \u00b7 ${info.problems} need a photo"),
@@ -128,7 +137,7 @@ private fun Hub(core: TerminalCore, open: (String) -> Unit) {
         Triple("door", "Door", "Relay open for ${s.relaySeconds} s"),
         Triple("recog", "Recognition", "Strictness ${s.matchThreshold} \u00b7 live check ${if (s.liveness) "on" else "off"}"),
         Triple("disp", "Display", "Screensaver after ${s.saverSeconds} s"),
-        Triple("dev", "Device", "${sys.model.take(14)} \u00b7 app ${sys.appVersion}")
+        Triple("gen", "General", "${sys.model.take(14)} \u00b7 app ${sys.appVersion} \u00b7 logs ${s.logRetentionDays} days")
     )
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cols = if (maxWidth > 520.dp) 3 else 2
@@ -142,6 +151,7 @@ private fun Hub(core: TerminalCore, open: (String) -> Unit) {
                     repeat(cols - row.size) { Box(Modifier.weight(1f)) }
                 }
             }
+            HubTile(Svg.TABS["sys"] ?: "", "System", "$zone \u00b7 ${if (s.clock24) "24-hour" else "12-hour"} clock \u00b7 storage, recovery", wide = true) { open("sys") }
         }
     }
 }
@@ -177,6 +187,7 @@ private fun fmt(ts: Long, pattern: String) = SimpleDateFormat(pattern, Locale.EN
 @Composable
 private fun ConnectionTab(core: TerminalCore) {
     val s = core.settings
+    val fb = LocalFeedback.current
     var gw by remember { mutableStateOf(s.gatewayId) }
     var url by remember { mutableStateOf(s.serverUrl) }
     var serial by remember { mutableStateOf(s.deviceSerial) }
@@ -216,7 +227,7 @@ private fun ConnectionTab(core: TerminalCore) {
                 core.saveConnection(gw, url, serial); msg = "Testing…"
                 scope.launch(Dispatchers.IO) { val r = core.sync.test(); withContext(Dispatchers.Main) { msg = r } }
             }, Modifier.weight(1f), primary = true)
-            DButton("Save", { core.saveConnection(gw, url, serial); msg = "Saved" }, Modifier.weight(1f))
+            DButton("Save", { core.saveConnection(gw, url, serial); msg = "Saved"; fb.toast("Connection saved") }, Modifier.weight(1f))
         }
         if (msg.isNotEmpty()) Txt(msg, size = 12.5.toInt(), color = if (msg.startsWith("Connected") || msg == "Saved") T.ok else T.mute)
     }
@@ -239,7 +250,7 @@ private fun ConnectionTab(core: TerminalCore) {
         if (cloud != IotLink.State.CONNECTED && cloudDetail.isNotEmpty()) Txt("Cloud link: $cloudDetail", size = 12, color = T.mute)
         if (problem.isNotEmpty() && link != LinkState.ONLINE) Txt(problem, size = 12, color = T.warn)
         Txt("Users are fetched when the terminal starts, when the gateway sends a sync, or with this button.", size = 11, color = T.mute)
-        DButton("Sync users now", { core.sync.syncUsers() })
+        DButton("Sync users now", { core.sync.syncUsers(); fb.toast("Fetching the users from the gateway") })
     }
 }
 
@@ -250,7 +261,7 @@ private fun UsersTab(core: TerminalCore) {
     var query by remember { mutableStateOf("") }
     var list by remember { mutableStateOf(emptyList<PersonRow>()) }
     val info by core.sync.info.collectAsState()
-    var confirm by remember { mutableStateOf(false) }
+    val fb = LocalFeedback.current
     var withPhoto by remember { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(query) {
         while (true) {
@@ -285,7 +296,11 @@ private fun UsersTab(core: TerminalCore) {
             }
         }
     }
-    DButton(if (confirm) "Tap again to confirm" else "Enrol all again", { if (confirm) { core.reenrolAll(); confirm = false } else confirm = true }, danger = confirm)
+    DButton("Enrol all again", {
+        fb.ask("Enrol every face again?", "Every stored face is deleted and made again from its photo. People are not recognised until their photo has been enrolled again, which can take a few minutes.", "Enrol all again") {
+            core.reenrolAll(); fb.toast("Enrolling all faces again")
+        }
+    })
 }
 
 @Composable
@@ -300,15 +315,16 @@ private fun LogsTab(core: TerminalCore) {
     var filter by remember { mutableStateOf("all") }
     var rows by remember { mutableStateOf(emptyList<LogRow>()) }
     var open by remember { mutableStateOf<Long?>(null) }
-    var keepDays by remember { mutableStateOf(core.settings.logRetentionDays) }
-    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    val fb = LocalFeedback.current
     val info by core.sync.info.collectAsState()
-    LaunchedEffect(filter) { while (true) { rows = withContext(Dispatchers.IO) { core.db.logs(filter) }; delay(1500) } }
+    LaunchedEffect(filter, query) { while (true) { rows = withContext(Dispatchers.IO) { core.db.logs(filter, query = query) }; delay(1500) } }
+    Field("", query, { query = it }, hint = "Search logs by name or event")
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         listOf("all" to "All", "ok" to "Granted", "bad" to "Denied", "sys" to "System").forEach { (k, l) -> Chip(l, filter == k) { filter = k } }
     }
     Card {
-        if (rows.isEmpty()) Txt("Nothing logged yet.", size = 13, color = T.mute)
+        if (rows.isEmpty()) Txt(if (query.isBlank()) "Nothing logged yet." else "No entries match \u201c${query.trim()}\u201d.", size = 13, color = T.mute)
         rows.forEachIndexed { i, r ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(T.line))
             val snap = r.snapshot
@@ -333,19 +349,10 @@ private fun LogsTab(core: TerminalCore) {
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Txt("${info.eventsWaiting} events waiting to upload", size = 12, color = T.mute)
-        DButton("Upload now", { core.sync.syncNow() }, small = true)
+        DButton("Upload now", { core.sync.syncNow(); fb.toast("Uploading waiting events") }, small = true)
     }
-    Card("Keep logs") {
-        Txt("Entries and their face snapshots older than this are deleted from the terminal, even if they were not uploaded.", size = 12, color = T.mute)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(7, 30, 90, 180, 365).forEach { d ->
-                Chip(if (d == 365) "1 year" else "$d days", keepDays == d) {
-                    keepDays = d; core.settings.logRetentionDays = d
-                    scope.launch(Dispatchers.IO) { core.sync.purgeLogs(force = true) }
-                }
-            }
-        }
-    }
+    val days = core.settings.logRetentionDays
+    Note("Entries and snapshots are deleted after ${if (days == 365) "1 year" else "$days days"}, even if not uploaded. Change this under General, Keep logs.")
 }
 
 @Composable
@@ -415,9 +422,9 @@ private fun DisplayTab(core: TerminalCore) {
         SliderRow("Start after no one is seen for", saver, 10..300, { saver = it; s.saverSeconds = it }, { "$it s" }, step = 10)
         ToggleRow("Show clock and date", null, clock) { clock = it; s.showClock = it }
     }
-    Card("Screen") {
+    Card("Screen & Privacy") {
         SliderRow("Brightness", bright, 10..100, { bright = it; s.brightness = it; core.applyBrightness() }, { "$it%" }, step = 5)
-        ToggleRow("Show name when access is granted", null, name) { name = it; s.showName = it }
+        ToggleRow("Show person's name on screen", "Applies to granted and denied results", name) { name = it; s.showName = it }
         Field("Door name shown on screen", door, { door = it; s.doorName = it })
     }
     LightsCard(core)
@@ -477,14 +484,14 @@ private fun LightsCard(core: TerminalCore) {
 }
 
 @Composable
-private fun DeviceTab(core: TerminalCore) {
+private fun GeneralTab(core: TerminalCore) {
     val s = core.settings
-    val ctx = LocalContext.current
+    val fb = LocalFeedback.current
     val info = remember { core.device.system(core.engine.licensed, core.engine.version) }
     var boot by remember { mutableStateOf(s.startAtBoot) }
     var lockApp by remember { mutableStateOf(s.lockToApp) }
-    var pin by remember { mutableStateOf(s.pin) }
-    var confirm by remember { mutableStateOf(false) }
+    var keepDays by remember { mutableStateOf(s.logRetentionDays) }
+    val scope = rememberCoroutineScope()
     Card("This terminal") {
         Kv(listOf("Model" to info.model, "Android" to info.android, "App" to info.appVersion, "Face engine" to info.sdkVersion.ifBlank { "?" },
             "Licence" to if (info.licensed) "Authorized" else "Not licensed", "Address" to info.ip, "Uptime" to info.uptime, "Serial" to info.serial),
@@ -493,32 +500,108 @@ private fun DeviceTab(core: TerminalCore) {
     Card("Kiosk") {
         ToggleRow("Start at boot", "Open the terminal automatically", boot) { boot = it; s.startAtBoot = it; core.applyBoot() }
         ToggleRow("Lock to this app", "Hide Android navigation", lockApp) { lockApp = it; s.lockToApp = it; core.applyKiosk() }
-        Field("Settings PIN", pin, { v -> val d = v.filter(Char::isDigit).take(8); pin = d; if (d.length >= 4) s.pin = d }, mono = true, password = true, numeric = true)
-        if (pin.length < 4) Txt("Use at least 4 digits. The old PIN stays until then.", size = 12, color = T.warn)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) { Txt("Settings PIN", size = 14); Txt("4-digit code for admins", size = 12, color = T.mute) }
+            DButton("Change PIN", { fb.changePin = true }, small = true)
+        }
     }
+    Card("Keep logs") {
+        Note("Entries and their face snapshots older than this are permanently deleted from the terminal, even if they were not uploaded yet.")
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(7, 30, 90, 180, 365).forEach { d ->
+                val label = if (d == 365) "1 year" else "$d days"
+                Chip(label, keepDays == d) {
+                    keepDays = d; s.logRetentionDays = d
+                    scope.launch(Dispatchers.IO) { core.sync.purgeLogs(force = true) }
+                    fb.toast("Logs are kept for $label")
+                }
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        DButton("Restart app", {
+            fb.ask("Restart the app?", "The terminal closes and opens again in a few seconds. The door stays locked meanwhile.", "Restart app", danger = false) { core.restartApp() }
+        }, Modifier.weight(1f))
+        DButton("Reboot device", {
+            fb.ask("Reboot the RA08?", "The terminal will be offline for about a minute while Android restarts.", "Reboot device") {
+                if (!core.device.reboot()) fb.toast("The board did not accept the reboot", good = false)
+            }
+        }, Modifier.weight(1f), danger = true)
+    }
+}
+
+@Composable
+private fun SystemTab(core: TerminalCore) {
+    val s = core.settings
+    val ctx = LocalContext.current
+    val fb = LocalFeedback.current
+    val info by core.sync.info.collectAsState()
+    var clock24 by remember { mutableStateOf(s.clock24) }
+    var store by remember { mutableStateOf<Storage?>(null) }
+    LaunchedEffect(Unit) { store = withContext(Dispatchers.IO) { Storage.read(ctx, core) } }
+    val tz = remember { java.util.TimeZone.getDefault() }
     var osMsg by remember { mutableStateOf("") }
+    val open: (String) -> Unit = { action -> osMsg = if (core.openSystemSettings(ctx, action)) "" else "That page is not available on this device." }
+
+    Card("Date & Time") {
+        Kv(listOf("Time zone" to "${tz.id} (${Storage.offset(tz)})", "Now" to fmt(System.currentTimeMillis(), if (clock24) "d MMM HH:mm" else "d MMM h:mm a")))
+        ToggleRow("24-hour clock", "Applies to the screensaver and the scanning screen", clock24) { clock24 = it; s.clock24 = it }
+        DButton("Change date, time or time zone", { open(android.provider.Settings.ACTION_DATE_SETTINGS) }, Modifier.fillMaxWidth())
+        Txt("Automatic time and the time zone are set in Android. Access hours depend on the clock, so keep automatic time on.", size = 12, color = T.mute)
+    }
+    Card("Storage") {
+        val st = store
+        if (st == null) Txt("Measuring\u2026", size = 12, color = T.mute)
+        else Kv(listOf("Internal storage" to "${Storage.size(st.used)} / ${Storage.size(st.total)}", "Faces" to "${info.enrolled} (${Storage.size(st.people)})",
+            "Log snapshots" to Storage.size(st.snapshots)))
+    }
     Card("Android system") {
-        val open: (String) -> Unit = { action -> osMsg = if (core.openSystemSettings(ctx, action)) "" else "That page is not available on this device." }
         DButton("Open Android settings", { open(android.provider.Settings.ACTION_SETTINGS) }, Modifier.fillMaxWidth(), primary = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DButton("Wi-Fi", { open(android.provider.Settings.ACTION_WIFI_SETTINGS) }, Modifier.weight(1f))
             DButton("Network", { open(android.provider.Settings.ACTION_WIRELESS_SETTINGS) }, Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DButton("Date and time", { open(android.provider.Settings.ACTION_DATE_SETTINGS) }, Modifier.weight(1f))
             DButton("Display", { open(android.provider.Settings.ACTION_DISPLAY_SETTINGS) }, Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DButton("Language", { open(android.provider.Settings.ACTION_LOCALE_SETTINGS) }, Modifier.weight(1f))
             DButton("Sound", { open(android.provider.Settings.ACTION_SOUND_SETTINGS) }, Modifier.weight(1f))
         }
+        DButton("Language", { open(android.provider.Settings.ACTION_LOCALE_SETTINGS) }, Modifier.fillMaxWidth())
         Txt(if (osMsg.isNotEmpty()) osMsg else "The navigation bar comes back while you are in Android settings. It hides again when you return to the terminal.", size = 12, color = if (osMsg.isNotEmpty()) T.warn else T.mute)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        DButton("Restart app", {
-            val i = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            if (i != null) ctx.startActivity(i); Runtime.getRuntime().exit(0)
-        }, Modifier.weight(1f))
-        DButton(if (confirm) "Tap again" else "Reboot device", { if (confirm) core.device.reboot() else confirm = true }, Modifier.weight(1f), danger = true)
+    Card("Recovery") {
+        Txt("Erases every person, face, log, snapshot and setting on this terminal, the gateway connection and the PIN included. Android itself is not reset.", size = 12, color = T.mute)
+        DButton("Factory reset terminal", {
+            fb.ask("Factory reset the terminal?", "All local users, logs, snapshots, the PIN and the gateway settings are erased. The app then starts as new and must be set up again.", "Factory reset") {
+                fb.toast("Resetting the terminal\u2026", good = false); core.factoryReset()
+            }
+        }, Modifier.fillMaxWidth(), danger = true)
+    }
+}
+
+/** An amber note, for text that warns of something that cannot be undone. */
+@Composable
+private fun Note(text: String) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(T.warn.copy(alpha = 0.10f)).border(1.dp, T.warn.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+        .padding(horizontal = 10.dp, vertical = 8.dp)) { Txt(text, size = 12, color = T.warn) }
+}
+
+/** Space used on the device and by the terminal's own pictures. */
+private class Storage(val used: Long, val total: Long, val people: Long, val snapshots: Long) {
+    companion object {
+        fun read(ctx: android.content.Context, core: TerminalCore): Storage {
+            val fs = android.os.StatFs(ctx.filesDir.path)
+            val total = fs.totalBytes
+            val (people, snaps) = core.photos.sizes()
+            return Storage(total - fs.availableBytes, total, people, snaps)
+        }
+        fun size(b: Long): String = when {
+            b >= 1L shl 30 -> String.format(Locale.ENGLISH, "%.1f GB", b / (1L shl 30).toDouble())
+            b >= 1L shl 20 -> String.format(Locale.ENGLISH, "%.0f MB", b / (1L shl 20).toDouble())
+            else -> String.format(Locale.ENGLISH, "%.0f KB", b / 1024.0)
+        }
+        fun offset(tz: java.util.TimeZone): String {
+            val m = tz.getOffset(System.currentTimeMillis()) / 60000
+            return String.format(Locale.ENGLISH, "UTC%s%02d:%02d", if (m < 0) "-" else "+", Math.abs(m) / 60, Math.abs(m) % 60)
+        }
     }
 }

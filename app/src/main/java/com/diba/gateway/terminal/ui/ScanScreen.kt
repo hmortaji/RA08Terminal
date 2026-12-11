@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +61,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -91,7 +94,7 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
     val link by core.link.collectAsState()
     val latency by core.latency.collectAsState()
     val problem by core.engineProblem.collectAsState()
-    val (clock, _, _) = rememberClock()
+    val (clock, _, _) = rememberClock(core.settings.clock24)
     val shortDate = rememberShortDate()
     val internet by core.network.internet.collectAsState()
 
@@ -216,11 +219,34 @@ private fun DrawScope.brackets(l: Float, t: Float, w: Float, h: Float, c: Color)
     corner(l, t, 1f, 1f); corner(l + w, t, -1f, 1f); corner(l + w, t + h, -1f, -1f); corner(l, t + h, 1f, -1f)
 }
 
-/** Opens the PIN pad. The PIN, not hiding the button, is what protects the settings. */
+/** How long the gear must be held before the PIN pad opens. A brush past it does nothing. */
+private const val HOLD_TO_OPEN_MS = 1000
+
+/**
+ * Opens the PIN pad after the gear is held for a second; a ring fills around it while it is held.
+ * The PIN, not hiding the button, is what protects the settings; the hold only stops accidental taps.
+ */
 @Composable
 private fun SettingsButton(onOpen: () -> Unit) {
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable { Sounds.tap(); onOpen() }, contentAlignment = Alignment.Center) {
+    val progress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    Box(Modifier.size(48.dp).clip(CircleShape).pointerInput(Unit) {
+        detectTapGestures(onPress = {
+            val hold = scope.launch {
+                progress.snapTo(0f)
+                progress.animateTo(1f, tween(HOLD_TO_OPEN_MS, easing = LinearEasing))
+                Sounds.tap()
+                onOpen()
+            }
+            tryAwaitRelease()
+            hold.cancel()
+            scope.launch { progress.snapTo(0f) }
+        })
+    }, contentAlignment = Alignment.Center) {
         LineIcon(Svg.GEAR, Color(0xFFDCEBEF), 22.dp)
+        if (progress.value > 0f) Canvas(Modifier.size(40.dp)) {
+            drawArc(T.brand, -90f, 360f * progress.value, false, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+        }
     }
 }
 
@@ -244,7 +270,7 @@ private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem:
             Column(Modifier.weight(1f)) {
                 when (scan) {
                     is ScanUi.Granted -> {
-                        Txt(if (scan.showName) "Welcome, ${scan.name}" else "Welcome", size = 21, weight = FontWeight.SemiBold, maxLines = 2)
+                        Txt(if (scan.showName) "Welcome, ${scan.name}" else "Access granted", size = 21, weight = FontWeight.SemiBold, maxLines = 2)
                         Txt("Door open \u00b7 ${core.settings.doorName} \u00b7 match ${scan.score}", size = 13, color = T.ok, maxLines = 2)
                     }
                     is ScanUi.Denied -> { Txt(scan.title, size = 21, weight = FontWeight.SemiBold, maxLines = 2); Txt(scan.detail, size = 13, color = T.mute) }
@@ -256,7 +282,7 @@ private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem:
                     ScanUi.Idle -> when {
                         problem != null -> { Txt("Face recognition is not available", size = 19, weight = FontWeight.SemiBold); Txt(problem, size = 13, color = T.mute) }
                         face -> { Txt("Checking…", size = 21, weight = FontWeight.SemiBold); Txt("Hold still for a moment", size = 13, color = T.mute) }
-                        !configured -> { Txt("Looking for a face", size = 21, weight = FontWeight.SemiBold); Txt("Not set up yet. Tap the gear to open settings", size = 13, color = T.warn) }
+                        !configured -> { Txt("Looking for a face", size = 21, weight = FontWeight.SemiBold); Txt("Not set up yet. Hold the gear to open settings", size = 13, color = T.warn) }
                         else -> { Txt("Looking for a face", size = 21, weight = FontWeight.SemiBold); Txt("Stand about an arm's length away", size = 13, color = T.mute) }
                     }
                 }

@@ -43,6 +43,10 @@ class PhotoStore(ctx: Context) {
     }
 
     fun clearPeople() { people.listFiles()?.forEach { it.delete() } }
+    fun clearSnapshots() { snapshots.listFiles()?.forEach { it.delete() } }
+
+    /** Bytes used by the stored person photos and by the log snapshots. */
+    fun sizes(): Pair<Long, Long> = Pair(people.listFiles()?.sumOf { it.length() } ?: 0L, snapshots.listFiles()?.sumOf { it.length() } ?: 0L)
 
     /** Decodes a stored picture at about [maxPx] on the long side, for display. */
     fun load(file: File, maxPx: Int): Bitmap? = runCatching {

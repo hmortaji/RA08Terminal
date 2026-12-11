@@ -80,6 +80,11 @@ class Settings(private val ctx: Context) {
     var startAtBoot: Boolean get() = b("startAtBoot", true); set(v) = put("startAtBoot", v)
     var lockToApp: Boolean get() = b("lockToApp", true); set(v) = put("lockToApp", v)
     var pin: String get() = s("pin", "1234"); set(v) = put("pin", v)
+    /** Clock on the screensaver and times in the logs: 24-hour (default) or 12-hour with am/pm. */
+    var clock24: Boolean get() = b("clock24", true); set(v) = put("clock24", v)
+
+    /** Factory reset: forgets every setting, the gateway connection and the PIN included. */
+    fun clearAll() { p.edit().clear().commit() }
 
     /** Days log entries and their snapshots are kept on the terminal. */
     var logRetentionDays: Int get() = i("logRetentionDays", 30); set(v) = put("logRetentionDays", v.coerceIn(1, 365))

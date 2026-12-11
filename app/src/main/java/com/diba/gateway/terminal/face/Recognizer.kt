@@ -39,6 +39,10 @@ class Recognizer(
          * unknown face is answered in well under a second and a half.
          */
         const val JOB_INTERVAL_MS = 250L
+        /** Clear misses in a row, with the person live, that make a face "Not recognised" before the engine gives up. */
+        const val CLEAR_MISSES = 3
+        /** A score this far below the match threshold is a clear miss, not a near one. */
+        const val CLEAR_MISS_MARGIN = 15f
     }
 
     private class Job(val message: ByteArray, val opts: Array<FacePassTrackOptions?>)
@@ -143,6 +147,25 @@ class Recognizer(
 
     private data class Quad(val a: ByteArray, val w: Int, val h: Int, val r: Int)
 
+    // clear misses per face track; only the match thread uses it
+    private val misses = HashMap<Long, Int>()
+
+    /**
+     * An attempt the engine will retry. A stranger scores far below the threshold every time, so after [CLEAR_MISSES]
+     * such attempts the face is reported now instead of after every retry. If the engine matches the face later,
+     * onMatch still opens the door.
+     */
+    private fun retried(r: mcv.facepass.types.FacePassRecognitionResult) {
+        val d = r.detail ?: return
+        val live = !settings.liveness || d.livenessScore >= d.livenessThreshold
+        val clearMiss = live && d.searchScore > 0f && d.searchScore < settings.matchThreshold - CLEAR_MISS_MARGIN
+        if (!clearMiss) { misses.remove(r.trackId); return }
+        val n = (misses[r.trackId] ?: 0) + 1
+        if (misses.size > 50) misses.clear()
+        misses[r.trackId] = n
+        if (n == CLEAR_MISSES) listener.onReject(false, r.trackId)
+    }
+
     private fun matchLoop() {
         while (running) {
             try {
@@ -152,12 +175,16 @@ class Recognizer(
                 for (row in groups) for (r in row ?: continue) {
                     when (r.recognitionState) {
                         FacePassRecognitionState.RECOGNITION_PASS -> {
+                            misses.remove(r.trackId)
                             listener.onMatch(hex(r.faceToken), r.detail?.searchScore ?: 0f, r.trackId)
                             // let the same person be recognised again a moment later
                             timer.schedule({ runCatching { engine.handler?.setMessage(r.trackId, 0) } }, 2, TimeUnit.SECONDS)
                         }
-                        FacePassRecognitionState.RECOGNITION_RETRY_EXPIRED ->
-                            listener.onReject(r.livenessErrorCode == FacePassLivenessErrorCode.LIVENESS_UNPASS_ERROR_CODE, r.trackId)
+                        FacePassRecognitionState.RECOGNITION_RETRY -> retried(r)
+                        FacePassRecognitionState.RECOGNITION_RETRY_EXPIRED -> {
+                            val early = (misses.remove(r.trackId) ?: 0) >= CLEAR_MISSES
+                            if (!early) listener.onReject(r.livenessErrorCode == FacePassLivenessErrorCode.LIVENESS_UNPASS_ERROR_CODE, r.trackId)
+                        }
                         else -> {}
                     }
                 }

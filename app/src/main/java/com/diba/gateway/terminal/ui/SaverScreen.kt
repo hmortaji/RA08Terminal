@@ -60,27 +60,27 @@ fun rememberShortDate(): String {
 }
 
 @Composable
-fun rememberClock(): Triple<String, String, String> {
+fun rememberClock(clock24: Boolean = true): Triple<String, String, String> {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(5000) } }
-    val time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+    val time = LocalTime.now().format(DateTimeFormatter.ofPattern(if (clock24) "HH:mm" else "h:mm a", Locale.ENGLISH))
     val date = LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH))
     val day = LocalDate.now().format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH))
     return if (now > 0) Triple(time, date, day) else Triple(time, date, day)
 }
 
 /** How often the logo and clock move to a new place on the screensaver. */
-private const val MOVE_EVERY_MS = 5000L
+private const val MOVE_EVERY_MS = 10_000L
 
 /**
- * Near black, with the logo and clock moved to a new random place every 5 seconds so no pixel stays lit.
+ * Near black, with the logo and clock moved to a new random place every 10 seconds so no pixel stays lit.
  * They fade out, move and fade back in, and always stay clear of the status row and the hint at the bottom.
  * The wordmark is as wide as the clock.
  */
 @Composable
 fun SaverScreen(core: TerminalCore) {
     val link by core.link.collectAsState()
-    val (time, date) = rememberClock()
+    val (time, date) = rememberClock(core.settings.clock24)
     val t = rememberInfiniteTransition(label = "saver")
     val breathe by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(2000), RepeatMode.Reverse), label = "breathe")
 
