@@ -68,11 +68,14 @@ fun Txt(text: String, modifier: Modifier = Modifier, size: Int = 14, color: Colo
     )
 }
 
-/** The gateway link pill, always shown on the screensaver and scanning screens. */
+/**
+ * The gateway link pill, always shown on the screensaver and scanning screens. With [onlineLabel] null, an online
+ * link shows the green dot alone; reconnecting and offline always say so in words.
+ */
 @Composable
-fun ConnPill(state: LinkState, latency: Int, modifier: Modifier = Modifier, dark: Boolean = false, onlineLabel: String = "Online") {
+fun ConnPill(state: LinkState, latency: Int, modifier: Modifier = Modifier, dark: Boolean = false, onlineLabel: String? = "Online") {
     val (color, label) = when (state) {
-        LinkState.ONLINE -> T.ok to onlineLabel
+        LinkState.ONLINE -> T.ok to (onlineLabel ?: "")
         LinkState.RECONNECTING -> T.warn to "Reconnecting"
         LinkState.OFFLINE -> T.bad to "Offline"
         LinkState.NOT_SET_UP -> T.mute to "Not set up"
@@ -81,8 +84,11 @@ fun ConnPill(state: LinkState, latency: Int, modifier: Modifier = Modifier, dark
     val transition = rememberInfiniteTransition(label = "conn")
     val ping by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "ping")
     val spin by transition.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "spin")
+    val dotOnly = label.isEmpty()
     Row(
-        modifier.clip(RoundedCornerShape(99.dp)).background(fill).border(1.dp, color.copy(alpha = 0.34f), RoundedCornerShape(99.dp)).padding(start = 9.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        modifier.clip(RoundedCornerShape(99.dp)).background(fill).border(1.dp, color.copy(alpha = 0.34f), RoundedCornerShape(99.dp))
+            .then(if (dotOnly) Modifier.semantics { contentDescription = "Gateway online" } else Modifier)
+            .padding(start = 9.dp, end = if (dotOnly) 9.dp else 10.dp, top = if (dotOnly) 9.dp else 4.dp, bottom = if (dotOnly) 9.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Canvas(Modifier.size(8.dp)) {
@@ -93,7 +99,7 @@ fun ConnPill(state: LinkState, latency: Int, modifier: Modifier = Modifier, dark
                 else -> drawCircle(color, r)
             }
         }
-        Txt(label, size = 12, color = color, weight = FontWeight.SemiBold)
+        if (!dotOnly) Txt(label, size = 12, color = color, weight = FontWeight.SemiBold)
         if (state == LinkState.ONLINE && latency > 0) Txt("${latency} ms", size = 11, color = color.copy(alpha = 0.8f), mono = true)
     }
 }

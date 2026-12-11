@@ -203,6 +203,7 @@ section h2{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var
 .net svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 .net .slash{display:none}.net.off .slash{display:inline}
 #v-scan .conn{font-size:13.5px;padding:5px 12px 5px 10px;gap:8px}
+#v-scan .conn.dot{box-sizing:border-box;width:27px;height:27px;padding:0;justify-content:center}
 #v-scan .conn i{width:9px;height:9px}
 #v-scan .conn small{font-size:12px}
 .result{position:absolute;left:14px;right:14px;bottom:14px;border-radius:18px;background:rgba(10,21,26,.92);border:1px solid var(--d-line);padding:16px 18px;z-index:4;display:grid;gap:10px;backdrop-filter:blur(6px)}
@@ -671,7 +672,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   var caps={
     loading:'Shown at power on, with the startup sound (it can be switched off under Display, Sounds). Each check ticks off as it completes. A slow gateway does not hold up the door.',
     saver:'Near-black to protect the panel. The Diba logo and clock move to a new random place every 5 seconds. The gateway link stays visible top left. Any touch or a face wakes the terminal.',
-    scan:'Live camera with an oval guide. The date sits above the clock. The Gateway pill shows the link to the gateway, and the Wi-Fi icon in front of the date shows the internet; pick Off under Internet to see it struck through. The card at the bottom is the decision, and the lights above the screen repeat it: green for granted, red for anything else. Pick Dark under Room light to see the white light. The gear is hidden on the real device.',
+    scan:'Live camera with an oval guide. The date sits above the clock. A green dot shows the gateway link is up (Reconnecting and Offline are spelled out), and the Wi-Fi icon in front of the date shows the internet; pick Off under Internet to see it struck through. The card at the bottom is the decision, and the lights above the screen repeat it: green for granted, red for anything else. Pick Dark under Room light to see the white light. The gear is hidden on the real device.',
     settings:'Hub and spoke. The hub shows a large button per section with its current state. Each button opens its own page with a back arrow to the hub.'
   };
 
@@ -957,9 +958,10 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
       el.setAttribute('aria-label','Gateway '+d.label.toLowerCase()+', '+d.meta);
       /* the screensaver and scanning pills show no round trip time; settings still do */
       var bare=c==='online'&&el.closest('.saverstat,.scconn');
-      /* on the scanning screen the pill says Gateway, next to the internet icon */
-      var label=c==='online'&&el.closest('.scconn')?'Gateway':d.label;
-      el.innerHTML='<i></i><span>'+label+'</span>'+(bare?'':'<small>'+d.meta+'</small>');
+      /* on the scanning screen an online link is the green dot alone; reconnecting and offline say so */
+      var dotOnly=c==='online'&&el.closest('.scconn');
+      el.classList.toggle('dot',!!dotOnly);
+      el.innerHTML='<i></i>'+(dotOnly?'':'<span>'+d.label+'</span>')+(bare?'':'<small>'+d.meta+'</small>');
     });
     $('#st-conn').innerHTML='<i class="dot '+d.dot+'"></i>'+d.st;
     $('#st-ms').textContent=c==='online'?'38 ms':'—';

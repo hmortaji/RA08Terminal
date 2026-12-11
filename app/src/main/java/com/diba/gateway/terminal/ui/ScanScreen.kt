@@ -187,7 +187,7 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
                 Txt(core.settings.doorName, size = 13, color = Color.White, weight = FontWeight.Normal, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ConnPill(link, 0, dark = true, onlineLabel = "Gateway")
+                ConnPill(link, 0, dark = true, onlineLabel = null)
                 Column(horizontalAlignment = Alignment.End) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         // reaching the gateway also proves the internet works, for networks where Android cannot run its own check
