@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.diba.gateway.terminal.core.TerminalCore
 import com.diba.gateway.terminal.data.ScanUi
+import com.diba.gateway.terminal.data.VoiceEvent
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
@@ -104,12 +105,19 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
         is ScanUi.Repeat -> T.brand
         ScanUi.Idle -> T.brand
     }
-    val ring by animateColorAsState(if (scan == ScanUi.Idle) Color.White.copy(alpha = if (face) 0.85f else 0.5f) else accent, label = "ring")
+    // a face in view and no decision yet: the card says "Verifying face…" and a ring fills around the guide
+    val verifying = scan == ScanUi.Idle && face && problem == null
+    val ring by animateColorAsState(when {
+        verifying -> T.brand.copy(alpha = 0.28f)
+        scan == ScanUi.Idle || scan is ScanUi.Repeat -> Color.White.copy(alpha = 0.55f)
+        else -> accent
+    }, label = "ring")
     val t = rememberInfiniteTransition(label = "scan")
     val sweep by t.animateFloat(0.08f, 0.9f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sweep")
     val meshPhase by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1900, easing = LinearEasing)), label = "mesh")
     val meshAlpha by androidx.compose.animation.core.animateFloatAsState(if (face || scan != ScanUi.Idle) 1f else 0f, tween(400), label = "meshAlpha")
     val lock by t.animateFloat(0f, 1f, infiniteRepeatable(keyframes { durationMillis = 2800; 0f at 0; 1f at 1680; 1f at 2800 }), label = "lock")
+    val verify by t.animateFloat(0f, 1f, infiniteRepeatable(tween(VERIFY_MS, easing = LinearEasing)), label = "verify")
 
     // one-shot effects when a decision appears
     val ripple = remember { Animatable(1f) }
@@ -123,13 +131,12 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
         val w = maxWidth; val h = maxHeight
         val wide = w > h * 1.15f
         val cardW = if (wide) minOf(w * 0.44f, 340.dp) else w
-        // the face guide: about 70% of the screen, in a face shape
+        // the face guide, sized as in the sketch: 236 x 296 on a 400 x 711 screen, centred on the screen
         val ovW: Dp; val ovH: Dp; val ovCx: Dp; val ovTop: Dp
         if (wide) {
-            ovH = h * 0.70f; ovW = minOf(ovH * 0.8f, w * 0.5f); ovCx = (w - cardW - 14.dp) / 2; ovTop = (h - ovH) / 2 + 16.dp
+            ovH = h * 0.62f; ovW = minOf(ovH * OVAL_RATIO, w * 0.5f); ovCx = (w - cardW - 14.dp) / 2; ovTop = (h - ovH) / 2
         } else {
-            ovW = w * 0.70f; ovH = minOf(h * 0.70f, ovW * 1.65f, h - 190.dp).coerceAtLeast(200.dp); ovCx = w / 2
-            ovTop = (64.dp + (h - 194.dp - ovH) / 2).coerceAtLeast(56.dp)
+            ovW = minOf(w * 0.59f, h * 0.416f * OVAL_RATIO); ovH = ovW / OVAL_RATIO; ovCx = w / 2; ovTop = (h - ovH) / 2
         }
         // dim everything outside the oval
         Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
@@ -146,6 +153,8 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
                     drawLine(Brush.horizontalGradient(listOf(Color.Transparent, T.brand, Color.Transparent), left + ow * 0.1f, left + ow * 0.9f), Offset(left + ow * 0.1f, y), Offset(left + ow * 0.9f, y), 2.dp.toPx())
                 }
             }
+            // verifying: a brand ring fills around the guide, starting at the right
+            if (verifying) drawArc(T.brand, 0f, 360f * verify, false, Offset(left, top), Size(ow, oh), style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
             // landmark net over the guide, so people see the terminal is reading their face
             if (meshAlpha > 0.01f) {
                 val mc = if (scan == ScanUi.Idle) T.brand else accent
@@ -173,42 +182,50 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
                 }
             }
             // corner brackets around the face guide
-            val bw = ow * 0.82f; val bh = oh * 0.80f
+            val bw = ow * 0.805f; val bh = oh * 0.797f
             val bl = cxp - bw / 2; val bt = top + oh / 2 - bh / 2
-            val settled = scan != ScanUi.Idle || face
+            // they keep closing in while looking and verifying, and stay still once there is an answer
+            val settled = scan != ScanUi.Idle
             val sc = if (settled) 1f else 1.22f - 0.22f * lock
-            val al = if (settled) 1f else (lock * 3f).coerceAtMost(1f) * 0.8f
+            val al = if (settled) 1f else (lock * 2f).coerceAtMost(1f)
             scale(sc, sc, Offset(cxp, top + oh / 2)) { brackets(bl, bt, bw, bh, (if (scan == ScanUi.Idle) T.brand else accent).copy(alpha = al)) }
         }
 
-        // top bar
-        Box(Modifier.fillMaxWidth().height(90.dp).background(Brush.verticalGradient(listOf(Color(0xAA000000), Color.Transparent))))
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f, fill = false)) {
-                DibaWordmark(Modifier.width60(), Color.White)
-                Box(Modifier.size(width = 1.dp, height = 18.dp).background(Color.White.copy(alpha = 0.38f)))
-                Txt(core.settings.doorName, size = 13, color = Color.White, weight = FontWeight.Normal, maxLines = 1)
+        // top bar: wordmark | door name on the left, date over the clock and the gear on the right
+        Box(Modifier.fillMaxWidth().height(120.dp).background(Brush.verticalGradient(listOf(Color(0xAA000000), Color.Transparent))))
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.weight(1f)) {
+                DibaWordmark(Modifier.size(width = 88.dp, height = 28.dp), Color.White)
+                Box(Modifier.size(width = 1.5.dp, height = 24.dp).clip(RoundedCornerShape(1.dp)).background(Color.White.copy(alpha = 0.45f)))
+                Txt(core.settings.doorName, size = 15, color = Color.White, weight = FontWeight.Medium, maxLines = 1)
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ConnPill(link, 0, dark = true, onlineLabel = null)
-                Column(horizontalAlignment = Alignment.End) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         // reaching the gateway also proves the internet works, for networks where Android cannot run its own check
-                        InternetIcon(internet || link == LinkState.ONLINE, Color(0xFF8FA8B0))
-                        Txt(shortDate, size = 10, color = Color(0xFF8FA8B0), weight = FontWeight.SemiBold, spacing = 0.8f)
+                        InternetIcon(internet || link == LinkState.ONLINE, DATE_COLOR, Modifier.size(14.dp))
+                        Txt(shortDate, size = 11, color = DATE_COLOR, weight = FontWeight.SemiBold, spacing = 1.1f, maxLines = 1)
                     }
-                    Txt(clock, size = 13, color = Color(0xFFDCEBEF), mono = true)
+                    Txt(clock, size = 21, color = Color.White, weight = FontWeight.Medium, mono = true, maxLines = 1)
                 }
                 SettingsButton(onOpenSettings)
             }
         }
+        // the gateway link sits centred under the top bar: a green dot alone when online
+        Box(Modifier.fillMaxWidth().padding(top = 56.dp), contentAlignment = Alignment.TopCenter) {
+            ConnPill(link, 0, large = true, onlineLabel = null)
+        }
 
-        ResultCard(core, scan, face, problem,
+        ResultCard(core, scan, face, problem, if (verifying) verify else null,
             if (wide) Modifier.align(Alignment.CenterEnd).padding(14.dp).width(cardW) else Modifier.align(Alignment.BottomCenter).padding(14.dp))
     }
 }
 
-private fun Modifier.width60(): Modifier = this.size(width = 60.dp, height = 19.dp)
+/** Width over height of the face guide in the sketch (236 x 296). */
+private const val OVAL_RATIO = 236f / 296f
+/** One pass of the "Verifying face" ring and bar, as in the sketch. */
+private const val VERIFY_MS = 2400
+private val DATE_COLOR = Color(0xFF9FB6BD)
 
 private fun DrawScope.brackets(l: Float, t: Float, w: Float, h: Float, c: Color) {
     val len = 44.dp.toPx(); val r = 12.dp.toPx(); val st = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
@@ -230,7 +247,7 @@ private const val HOLD_TO_OPEN_MS = 1000
 private fun SettingsButton(onOpen: () -> Unit) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    Box(Modifier.size(48.dp).clip(CircleShape).pointerInput(Unit) {
+    Box(Modifier.size(36.dp).clip(CircleShape).pointerInput(Unit) {
         detectTapGestures(onPress = {
             val hold = scope.launch {
                 progress.snapTo(0f)
@@ -243,18 +260,19 @@ private fun SettingsButton(onOpen: () -> Unit) {
             scope.launch { progress.snapTo(0f) }
         })
     }, contentAlignment = Alignment.Center) {
-        LineIcon(Svg.GEAR, Color(0xFFDCEBEF), 22.dp)
-        if (progress.value > 0f) Canvas(Modifier.size(40.dp)) {
+        // dimmed until it is held, so it does not draw the eye away from the face guide
+        LineIcon(Svg.GEAR, Color.White.copy(alpha = if (progress.value > 0f) 1f else 0.48f), 18.dp)
+        if (progress.value > 0f) Canvas(Modifier.size(32.dp)) {
             drawArc(T.brand, -90f, 360f * progress.value, false, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
         }
     }
 }
 
 @Composable
-private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem: String?, modifier: Modifier) {
-    val accent = when (scan) { is ScanUi.Granted -> T.ok; is ScanUi.Denied -> if (scan.warning) T.warn else T.bad; is ScanUi.Repeat -> T.brand; else -> T.line }
+private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem: String?, verify: Float?, modifier: Modifier) {
+    val accent = when (scan) { is ScanUi.Granted -> T.ok; is ScanUi.Denied -> if (scan.warning) T.warn else T.bad; is ScanUi.Repeat -> T.brand; else -> if (verify != null) T.brand else T.line }
     val enter = remember { Animatable(0f) }
-    LaunchedEffect(scan) { enter.snapTo(0f); enter.animateTo(1f, tween(350)) }
+    LaunchedEffect(scan, verify != null) { enter.snapTo(0f); enter.animateTo(1f, tween(350)) }
     val configured = core.settings.isConfigured
     Column(
         modifier.fillMaxWidth().graphicsLayer { translationY = (1f - enter.value) * 18.dp.toPx(); alpha = 0.4f + 0.6f * enter.value }
@@ -266,12 +284,15 @@ private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem:
                 // the person's own photo, with the green check badge until it has loaded or when there is none
                 StoredPicture(core.photos, { core.photos.personFile(scan.personId) }, scan.at, 160,
                     Modifier.size(56.dp).clip(CircleShape).border(2.dp, T.ok, CircleShape)) { Badge(scan, face) }
-            } else Badge(scan, face)
+            } else if (verify != null) VerifyBadge() else Badge(scan, face)
             Column(Modifier.weight(1f)) {
                 when (scan) {
                     is ScanUi.Granted -> {
                         Txt(if (scan.showName) "Welcome, ${scan.name}" else "Access granted", size = 21, weight = FontWeight.SemiBold, maxLines = 2)
-                        Txt("Door open \u00b7 ${core.settings.doorName} \u00b7 match ${scan.score}", size = 13, color = T.ok, maxLines = 2)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Txt("${core.settings.doorName} \u00b7 ", Modifier.weight(1f, fill = false), size = 13, color = T.mute, maxLines = 1)
+                            Txt(fmtTime(scan.at, core.settings.clock24), size = 13, color = T.mute, mono = true, maxLines = 1)
+                        }
                     }
                     is ScanUi.Denied -> { Txt(scan.title, size = 21, weight = FontWeight.SemiBold, maxLines = 2); Txt(scan.detail, size = 13, color = T.mute) }
                     is ScanUi.Repeat -> {
@@ -281,14 +302,32 @@ private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem:
                     }
                     ScanUi.Idle -> when {
                         problem != null -> { Txt("Face recognition is not available", size = 19, weight = FontWeight.SemiBold); Txt(problem, size = 13, color = T.mute) }
-                        face -> { Txt("Checking…", size = 21, weight = FontWeight.SemiBold); Txt("Hold still for a moment", size = 13, color = T.mute) }
+                        verify != null -> { Txt("Verifying face\u2026", size = 21, weight = FontWeight.SemiBold); Txt(VERIFY_STEPS[verifyStep(verify)].second, size = 13, color = T.mute) }
                         !configured -> { Txt("Looking for a face", size = 21, weight = FontWeight.SemiBold); Txt("Not set up yet. Hold the gear to open settings", size = 13, color = T.warn) }
                         else -> { Txt("Looking for a face", size = 21, weight = FontWeight.SemiBold); Txt("Stand about an arm's length away", size = 13, color = T.mute) }
                     }
                 }
             }
         }
+        if (scan is ScanUi.Idle && verify != null) {
+            val step = verifyStep(verify); val pct = (verify * 100).toInt().coerceIn(0, 100)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                VERIFY_STEPS.forEachIndexed { i, (chip, _) -> Chip(chip, if (i < step) ChipKind.OK else if (i == step) ChipKind.ON else ChipKind.PLAIN) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Txt("Step ${step + 1} of ${VERIFY_STEPS.size}", size = 12, color = T.mute)
+                Txt("$pct%", size = 12, color = T.mute, mono = true)
+            }
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(T.panel)) {
+                Box(Modifier.fillMaxWidth(verify.coerceIn(0f, 1f)).height(6.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(T.brand, Color(0xFF6DE0FF)))))
+            }
+        }
+        if (scan is ScanUi.Denied && scan.event == VoiceEvent.INACTIVE) Row { Chip("Door locked", ChipKind.BAD) }
         if (scan is ScanUi.Granted) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Door open (${scan.seconds} s)", ChipKind.OK)
+                Chip("match ${scan.score}", ChipKind.PLAIN, mono = true)
+            }
             val left = remember(scan.at) { Animatable(1f) }
             LaunchedEffect(scan.at) { left.snapTo(1f); left.animateTo(0f, tween(scan.seconds * 1000, easing = LinearEasing)) }
             Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(T.panel)) { Box(Modifier.fillMaxWidth(left.value).height(5.dp).background(T.ok)) }
@@ -331,3 +370,36 @@ private fun Badge(scan: ScanUi, face: Boolean) {
 }
 
 private fun secondsLeft(until: Long): Int = ((until - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
+
+/** The three steps the sketch shows while a face is being verified: chip label, then the line under the title. */
+private val VERIFY_STEPS = listOf("Align" to "Aligning face", "Liveness" to "Checking liveness", "Match" to "Matching template")
+private fun verifyStep(p: Float): Int = when { p < 0.35f -> 0; p < 0.70f -> 1; else -> 2 }
+
+private fun fmtTime(ts: Long, clock24: Boolean): String =
+    java.text.SimpleDateFormat(if (clock24) "HH:mm" else "h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(ts))
+
+private enum class ChipKind { PLAIN, ON, OK, BAD }
+
+@Composable
+private fun Chip(text: String, kind: ChipKind, mono: Boolean = false) {
+    val (bg, fg) = when (kind) {
+        ChipKind.PLAIN -> T.panel to T.fg
+        ChipKind.ON -> T.brand.copy(alpha = 0.16f) to T.brand
+        ChipKind.OK -> T.ok.copy(alpha = 0.16f) to T.ok
+        ChipKind.BAD -> T.bad.copy(alpha = 0.16f) to T.bad
+    }
+    Box(Modifier.clip(CircleShape).background(bg).padding(horizontal = 10.dp, vertical = 4.dp)) { Txt(text, size = 12, color = fg, mono = mono, maxLines = 1) }
+}
+
+/** A spinning three-quarter ring on a light brand disc: the face is being checked. */
+@Composable
+private fun VerifyBadge() {
+    val t = rememberInfiniteTransition(label = "verifyBadge")
+    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "spin")
+    Box(Modifier.size(48.dp).clip(CircleShape).background(T.brand.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(26.dp).graphicsLayer { rotationZ = spin }) {
+            val s = size.width / 24f
+            drawArc(T.brand, 90f, 270f, false, Offset(3 * s, 3 * s), Size(18 * s, 18 * s), style = Stroke(2.4f * s, cap = StrokeCap.Round))
+        }
+    }
+}
