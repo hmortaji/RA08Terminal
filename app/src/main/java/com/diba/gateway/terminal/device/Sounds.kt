@@ -4,24 +4,20 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.SoundPool
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.speech.tts.TextToSpeech
 import android.util.Log
 import com.diba.gateway.terminal.R
 import com.diba.gateway.terminal.data.Settings
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sin
 
 /**
- * Chimes for access results and button taps, and spoken prompts through Android's text to speech when the
- * terminal has a voice installed. The chimes are made here as short WAV files the first time the app starts.
+ * Chimes for access results and button taps. The spoken line that follows a result chime is played by Voice. The chimes are made here as short WAV files the first time the app starts.
  * The one sound file the app carries is the startup sound (res/raw/startup.wav), three notes rising from low to
  * high that play once when the app starts.
  */
@@ -31,6 +27,8 @@ class Sounds(ctx: Context, private val settings: Settings) {
     companion object {
         private const val TAG = "Sounds"
         private const val RATE = 22050
+        /** A spoken line starts this long after its chime. */
+        const val SPEAK_AFTER_CHIME_MS = 450L
 
         /** The terminal's sounds, for the button components that have no access to the core. */
         @Volatile var current: Sounds? = null; private set
@@ -107,10 +105,6 @@ class Sounds(ctx: Context, private val settings: Settings) {
     private var startupId = 0
     private var startupLoaded = false
     private var startupWanted = false
-    private var tts: TextToSpeech? = null
-
-    /** True once a text to speech voice is ready. Stays false on terminals without one. */
-    @Volatile var voiceReady = false; private set
 
     init {
         current = this
@@ -125,17 +119,6 @@ class Sounds(ctx: Context, private val settings: Settings) {
         }
         synchronized(ids) { startupId = runCatching { pool.load(app, R.raw.startup, 1) }.getOrDefault(0) }
         Thread({ loadChimes() }, "sounds").start()
-        tts = runCatching {
-            TextToSpeech(app) { status ->
-                val t = tts ?: return@TextToSpeech
-                voiceReady = status == TextToSpeech.SUCCESS && runCatching {
-                    val r = t.setLanguage(Locale.getDefault())
-                    val ok = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
-                    ok || t.setLanguage(Locale.US).let { it != TextToSpeech.LANG_MISSING_DATA && it != TextToSpeech.LANG_NOT_SUPPORTED }
-                }.getOrDefault(false)
-                Log.i(TAG, "voice ready=$voiceReady")
-            }
-        }.getOrNull()
     }
 
     private fun loadChimes() {
@@ -191,23 +174,19 @@ class Sounds(ctx: Context, private val settings: Settings) {
     /** Button and PIN key sounds, when switched on. */
     fun button(c: Chime) { if (settings.buttonSounds) play(c) }
 
-    /** A result chime, then the spoken prompt a moment later. Either is skipped if switched off. */
-    fun result(c: Chime, say: String?) {
-        if (settings.resultChimes) play(c)
-        if (say != null && settings.voicePrompts) main.postDelayed({ speak(say) }, if (settings.resultChimes) 450L else 0L)
+    /**
+     * A result chime, if switched on. Returns how long a spoken line should wait so it follows the chime
+     * instead of playing over it.
+     */
+    fun result(c: Chime): Long {
+        if (!settings.resultChimes) return 0L
+        play(c); return SPEAK_AFTER_CHIME_MS
     }
 
-    fun speak(text: String) {
-        val t = tts ?: return
-        if (!voiceReady) return
-        val p = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
-        runCatching { t.speak(text, TextToSpeech.QUEUE_FLUSH, p, "prompt") }
-    }
-
-    /** Plays every result chime in turn and says a sample prompt, for the Test sounds button. */
-    fun test() {
+    /** Plays every result chime in turn, for the Test sounds button. Returns when the last one has started, in ms. */
+    fun test(): Long {
         val order = listOf(Chime.GRANTED, Chime.DENIED, Chime.WARNING, Chime.REPEAT)
         order.forEachIndexed { i, c -> main.postDelayed({ play(c) }, i * 1300L) }
-        main.postDelayed({ speak("Welcome") }, order.size * 1300L)
+        return order.size * 1300L
     }
 }

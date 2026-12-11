@@ -55,6 +55,27 @@ import com.diba.gateway.terminal.data.LinkState
 import com.diba.gateway.terminal.net.IotLink
 import com.diba.gateway.terminal.data.LogRow
 import com.diba.gateway.terminal.data.PersonRow
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.sp
+import com.diba.gateway.terminal.data.VoiceEvent
+import com.diba.gateway.terminal.data.VoiceText
+import com.diba.gateway.terminal.core.SaverBackground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -64,7 +85,7 @@ import java.util.Date
 import java.util.Locale
 
 private val SECTIONS = listOf(
-    "conn" to "Connection", "users" to "Users", "logs" to "Logs", "door" to "Door", "recog" to "Recognition", "disp" to "Display", "gen" to "General", "sys" to "System"
+    "conn" to "Connection", "users" to "Users", "logs" to "Logs", "door" to "Door", "recog" to "Recognition", "disp" to "Display", "voice" to "Voice", "gen" to "General", "sys" to "System"
 )
 private const val CHEVRON = "M9 6l6 6-6 6"
 private const val BACK = "M15 6l-6 6 6 6"
@@ -107,6 +128,7 @@ fun SettingsScreen(core: TerminalCore, startSection: String? = null, onClose: ()
                         "door" -> DoorTab(core)
                         "recog" -> RecognitionTab(core)
                         "disp" -> DisplayTab(core)
+                        "voice" -> VoiceTab(core)
                         "gen" -> GeneralTab(core)
                         else -> SystemTab(core)
                     }
@@ -151,6 +173,7 @@ private fun Hub(core: TerminalCore, open: (String) -> Unit) {
                     repeat(cols - row.size) { Box(Modifier.weight(1f)) }
                 }
             }
+            HubTile(Svg.TABS["voice"] ?: "", "Voice", if (s.voicePrompts) "On \u00b7 ${VoiceEvent.values().count { s.voiceEnabled(it) }} of ${VoiceEvent.values().size} messages" else "Off", wide = true) { open("voice") }
             HubTile(Svg.TABS["sys"] ?: "", "System", "$zone \u00b7 ${if (s.clock24) "24-hour" else "12-hour"} clock \u00b7 storage, recovery", wide = true) { open("sys") }
         }
     }
@@ -190,7 +213,7 @@ private fun ConnectionTab(core: TerminalCore) {
     val fb = LocalFeedback.current
     var gw by remember { mutableStateOf(s.gatewayId) }
     var url by remember { mutableStateOf(s.serverUrl) }
-    var serial by remember { mutableStateOf(s.deviceSerial) }
+    val serial = s.deviceSerial   // read-only here: the board serial, unless one was set before
     var msg by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val link by core.link.collectAsState(); val latency by core.latency.collectAsState()
@@ -220,8 +243,8 @@ private fun ConnectionTab(core: TerminalCore) {
             DButton("Use default server", { url = s.defaultServer }, small = true)
         }
         Txt(url.trim().trimEnd('/') + "/api/gateway/edge/users", size = 11, color = T.fg, mono = true)
-        Field("Device serial", serial, { serial = it }, mono = true, hint = core.device.hardwareSerial)
-        Txt("Leave empty to use this terminal's own serial, ${core.device.hardwareSerial}", size = 11, color = T.mute)
+        Field("Device serial", core.device.serial, {}, mono = true, readOnly = true)
+        Txt("Sent to the gateway as x-device-serial. Register this serial on the gateway.", size = 11, color = T.mute)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DButton("Test connection", {
                 core.saveConnection(gw, url, serial); msg = "Testing…"
@@ -418,8 +441,35 @@ private fun DisplayTab(core: TerminalCore) {
     var bright by remember { mutableStateOf(s.brightness) }
     var name by remember { mutableStateOf(s.showName) }
     var door by remember { mutableStateOf(s.doorName) }
+    var bgUrl by remember { mutableStateOf(s.saverBackgroundUrl) }
+    val bg by core.saverBackground.state.collectAsState()
+    // the address is applied a moment after typing stops, so a half-typed URL is not downloaded
+    LaunchedEffect(bgUrl) {
+        if (bgUrl.trim() != s.saverBackgroundUrl) { delay(1200); s.saverBackgroundUrl = bgUrl; core.saverBackground.refresh() }
+    }
     Card("Screensaver") {
         SliderRow("Start after no one is seen for", saver, 10..300, { saver = it; s.saverSeconds = it }, { "$it s" }, step = 10)
+        Field("Background image URL", bgUrl, { bgUrl = it }, mono = true, hint = "https://example.com/lobby.jpg")
+        val typed = bgUrl.trim()
+        val (bgMsg, bgColor) = when {
+            typed.isEmpty() -> "Empty: plain black background." to T.mute
+            !SaverBackground.validUrl(typed) -> "Enter a full address starting with https://" to T.bad
+            typed != s.saverBackgroundUrl -> "Checking the address\u2026" to T.mute
+            else -> when (val st = bg) {
+                is SaverBackground.State.Ready -> "Image saved on the terminal. It is dimmed behind the clock." to T.ok
+                is SaverBackground.State.Loading -> "Downloading the image\u2026" to T.mute
+                is SaverBackground.State.Failed -> "Could not load the image: ${st.message}. Trying again every 5 minutes; the screensaver stays black until then." to T.warn
+                else -> "" to T.mute
+            }
+        }
+        if (bgMsg.isNotEmpty()) Txt(bgMsg, size = 12, color = bgColor)
+        if (bg is SaverBackground.State.Ready && typed.isNotEmpty()) {
+            val ready = bg as SaverBackground.State.Ready
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                StoredPicture(core.photos, { ready.file }, ready.version, 240, Modifier.size(width = 54.dp, height = 96.dp).clip(RoundedCornerShape(8.dp))) { Box(Modifier.fillMaxSize().background(T.line)) }
+                DButton("Remove image", { bgUrl = ""; s.saverBackgroundUrl = ""; core.saverBackground.refresh() }, small = true)
+            }
+        }
         ToggleRow("Show clock and date", null, clock) { clock = it; s.showClock = it }
     }
     Card("Screen & Privacy") {
@@ -435,18 +485,16 @@ private fun DisplayTab(core: TerminalCore) {
 private fun SoundsCard(core: TerminalCore) {
     val s = core.settings
     var chimes by remember { mutableStateOf(s.resultChimes) }
-    var voice by remember { mutableStateOf(s.voicePrompts) }
     var buttons by remember { mutableStateOf(s.buttonSounds) }
     var startup by remember { mutableStateOf(s.startupSound) }
     var vol by remember { mutableStateOf(s.soundVolume) }
     Card("Sounds") {
         ToggleRow("Result chimes", "Rising for granted, falling for refused", chimes) { chimes = it; s.resultChimes = it }
-        ToggleRow("Voice prompts", if (core.sounds.voiceReady) "Says the result, such as \"Welcome, Jane\"" else "No text to speech voice on this terminal", voice) { voice = it; s.voicePrompts = it }
         ToggleRow("Button sounds", "A click for buttons, switches and PIN keys", buttons) { buttons = it; s.buttonSounds = it }
         ToggleRow("Startup sound", "Three rising notes when the app starts", startup) { startup = it; s.startupSound = it; if (it) core.sounds.testStartup() }
         SliderRow("Speaker volume", vol, 0..100, { vol = it; s.soundVolume = it; core.sounds.applyVolume() }, { "$it%" }, step = 5)
-        DButton("Test sounds", { core.sounds.test() }, primary = true)
-        Txt("Plays the granted, refused, warning and already recognised chimes, then says \"Welcome\". Speaker volume sets the terminal's own media volume, so 100% is as loud as the speaker goes.", size = 12, color = T.mute)
+        DButton("Test sounds", { core.testSounds() }, primary = true)
+        Txt("Plays the granted, refused, warning and already recognised chimes, then speaks the granted line in the voice chosen under Voice. Speaker volume sets the terminal's own media volume, so 100% is as loud as the speaker goes, and applies to the voice too.", size = 12, color = T.mute)
     }
 }
 
@@ -604,4 +652,147 @@ private class Storage(val used: Long, val total: Long, val people: Long, val sna
             return String.format(Locale.ENGLISH, "UTC%s%02d:%02d", if (m < 0) "-" else "+", Math.abs(m) / 60, Math.abs(m) % 60)
         }
     }
+}
+
+/** Two or more options side by side; the chosen one is lifted. */
+@Composable
+private fun Segmented(options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(T.bg).border(1.dp, T.line, RoundedCornerShape(12.dp)).padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        options.forEach { (key, label) ->
+            val on = key == selected
+            Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(9.dp)).background(if (on) T.panel else Color.Transparent).clickable { onSelect(key) },
+                contentAlignment = Alignment.Center) { Txt(label, size = 13, color = if (on) T.fg else T.mute, weight = FontWeight.SemiBold) }
+        }
+    }
+}
+
+private val LANGS = listOf(VoiceText.EN to "English", VoiceText.AR to "العربية")
+
+private fun pitchLabel(v: Int) = when { v == 10 -> "Normal"; v <= 7 -> "Deep"; v < 10 -> "Lower"; v >= 13 -> "Bright"; else -> "Higher" }
+
+@Composable
+private fun VoiceTab(core: TerminalCore) {
+    val s = core.settings
+    var on by remember { mutableStateOf(s.voicePrompts) }
+    var lang by remember { mutableStateOf(s.voiceLang) }
+    var male by remember { mutableStateOf(s.voiceMale) }
+    var pitch by remember { mutableStateOf(s.voicePitch) }
+    var rate by remember { mutableStateOf(s.voiceRate) }
+    // which language's lines are being edited; starts on the spoken one
+    var editLang by remember { mutableStateOf(s.voiceLang) }
+    var open by remember { mutableStateOf<VoiceEvent?>(null) }
+    var version by remember { mutableStateOf(0) }   // bumped when the stored lines change, to re-read them
+    var status by remember { mutableStateOf<com.diba.gateway.terminal.device.Voice.Status?>(null) }
+    LaunchedEffect(lang, male) {
+        // the engine starts a moment after the app, so ask again until it is ready
+        while (true) { status = withContext(Dispatchers.Default) { core.voice.status(lang, male) }; if (status?.ready == true) break; delay(1000) }
+    }
+
+    Card("Voice") {
+        ToggleRow("Speak results", "Say a short line after each decision", on) { on = it; s.voicePrompts = it }
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Txt("Speak in", size = 12, color = T.mute)
+            Segmented(LANGS, lang) { lang = it; s.voiceLang = it; editLang = it }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Txt("Voice", size = 12, color = T.mute)
+            Segmented(listOf("f" to "Female", "m" to "Male"), if (male) "m" else "f") { male = it == "m"; s.voiceMale = male }
+        }
+        SliderRow("Pitch", pitch, 5..15, { pitch = it; s.voicePitch = it }, ::pitchLabel)
+        SliderRow("Speed", rate, 6..14, { rate = it; s.voiceRate = it }, { "%.1f×".format(Locale.ENGLISH, it / 10f) })
+        DButton("Preview voice", { core.voice.speak(core.voice.fillLine(s.voiceLine(VoiceEvent.GRANTED, lang), "Jane Doe"), lang) }, Modifier.fillMaxWidth())
+        val st = status
+        val (note, noteColor) = when {
+            st == null || !st.ready -> "The text-to-speech engine is starting, or is not installed on this terminal." to T.warn
+            !st.languageOk -> "This terminal has no ${if (lang == VoiceText.AR) "Arabic" else "English"} voice installed. Add one in Android settings, Language, Text-to-speech." to T.warn
+            !st.voiceFound -> "No ${if (male) "male" else "female"} voice found for this language, so the engine's default voice is used." to T.warn
+            else -> "Using voice ${st.voiceName}." to T.mute
+        }
+        Txt(note, size = 12, color = noteColor)
+        Txt("Each line is spoken right after its result chime (Display, Sounds). Loudness follows the speaker volume there.", size = 12, color = T.mute)
+    }
+
+    Card("Messages", Modifier.then(if (on) Modifier else Modifier.alpha(0.5f))) {
+        Segmented(LANGS, editLang) { editLang = it; open = null }
+        Txt("Tap a line to change it. Each event can be turned off on its own. {name}, {door} and {time} are filled in when it is spoken.", size = 12, color = T.mute)
+        VoiceEvent.values().forEachIndexed { i, e ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(T.line))
+            key(e, editLang, version) { VoiceRow(core, e, editLang, open == e, { open = if (it) e else null }, { version++ }) }
+        }
+        DButton("Reset all messages to default", { s.resetVoiceMessages(); open = null; version++ })
+    }
+}
+
+@Composable
+private fun VoiceRow(core: TerminalCore, e: VoiceEvent, lang: String, editing: Boolean, setEditing: (Boolean) -> Unit, changed: () -> Unit) {
+    val s = core.settings
+    var enabled by remember { mutableStateOf(s.voiceEnabled(e)) }
+    var text by remember { mutableStateOf(TextFieldValue(s.voiceLine(e, lang))) }
+    val rtl = lang == VoiceText.AR
+    val dot = when (e) { VoiceEvent.GRANTED -> T.ok; VoiceEvent.UNKNOWN -> T.bad; VoiceEvent.REMOTE_OPEN -> T.brand; else -> T.warn }
+    val sample = if (e == VoiceEvent.GRANTED) "Jane Doe" else if (e in setOf(VoiceEvent.UNKNOWN, VoiceEvent.LIVENESS, VoiceEvent.REMOTE_OPEN)) "" else "Maria Kovac"
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+            Column(Modifier.weight(1f)) {
+                Txt(e.title, size = 14, weight = FontWeight.SemiBold, color = if (enabled) T.fg else T.mute)
+                Txt(e.why, size = 12, color = T.mute)
+            }
+            Switch(enabled) { enabled = it; s.setVoiceEnabled(e, it); changed() }
+        }
+        val dir = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        if (!editing) {
+            CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                Box(Modifier.padding(start = 20.dp).fillMaxWidth().heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(T.bg)
+                    .border(1.dp, T.line, RoundedCornerShape(10.dp)).clickable { setEditing(true) }.padding(horizontal = 10.dp, vertical = 8.dp)
+                    .alpha(if (enabled) 1f else 0.45f), contentAlignment = Alignment.CenterStart) {
+                    BasicText(highlight(text.text), style = TextStyle(color = T.fg, fontSize = 13.5.sp))
+                }
+            }
+        } else {
+            Column(Modifier.padding(start = 20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 66.dp).clip(RoundedCornerShape(10.dp)).background(T.bg)
+                        .border(1.dp, T.brand, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        BasicTextField(text, { text = it; s.setVoiceLine(e, lang, it.text) }, Modifier.fillMaxWidth().focusRequester(focus),
+                            textStyle = TextStyle(color = T.fg, fontSize = 15.sp, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr),
+                            cursorBrush = SolidColor(T.brand))
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Txt("Insert", size = 12, color = T.mute)
+                    VoiceText.PLACEHOLDERS.forEach { tok ->
+                        Box(Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(8.dp)).background(T.brand.copy(alpha = 0.12f)).clickable {
+                            val sel = text.selection
+                            val t = text.text.replaceRange(sel.min, sel.max, tok)
+                            text = TextFieldValue(t, TextRange(sel.min + tok.length)); s.setVoiceLine(e, lang, t)
+                        }.padding(horizontal = 10.dp), contentAlignment = Alignment.Center) { Txt(tok, size = 12, color = T.brand, mono = true) }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DButton("Play", { core.voice.speak(core.voice.fillLine(text.text, if (s.showName) sample else ""), lang) }, Modifier.weight(1f), small = true)
+                    DButton("Default", { text = TextFieldValue(e.default(lang)); s.setVoiceLine(e, lang, "") }, Modifier.weight(1f), small = true)
+                    DButton("Done", {
+                        if (text.text.isBlank()) { text = TextFieldValue(e.default(lang)); s.setVoiceLine(e, lang, "") }
+                        setEditing(false); changed()
+                    }, Modifier.weight(1f), primary = true, small = true)
+                }
+            }
+        }
+    }
+}
+
+/** Shows placeholders such as {name} in the brand colour, so it is clear they are filled in. */
+private fun highlight(t: String): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    Regex("\\{(name|door|time)\\}").findAll(t).forEach { m ->
+        append(t.substring(i, m.range.first))
+        withStyle(SpanStyle(color = T.brand, fontFamily = T.mono, fontSize = 12.sp)) { append(m.value) }
+        i = m.range.last + 1
+    }
+    append(t.substring(i))
 }

@@ -347,6 +347,53 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
 .toast.ok i{background:var(--d-ok)}.toast.warn i{background:var(--d-warn)}
 
 @media(prefers-reduced-motion:reduce){*{animation-duration:.001s!important;animation-iteration-count:1!important}}
+/* voice messages: one row per terminal event, each with its own switch and editable line */
+.seg{display:flex;padding:3px;border-radius:12px;background:var(--d-bg);border:1px solid var(--d-line)}
+.seg button{all:unset;box-sizing:border-box;cursor:pointer;flex:1;text-align:center;min-height:38px;line-height:38px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--d-mute)}
+.seg button[aria-pressed="true"]{background:var(--d-panel);color:var(--d-fg)}
+.seg button:focus-visible{outline:2px solid var(--d-brand);outline-offset:1px}
+.vm{border-top:1px solid var(--d-line);padding:6px 0 8px}
+.vm:first-child{border-top:0}
+.vmh{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:center;min-height:44px}
+.vmh i{width:10px;height:10px;border-radius:50%;background:var(--d-mute)}
+.vmh i.ok{background:var(--d-ok)}.vmh i.bad{background:var(--d-bad)}.vmh i.warn{background:var(--d-warn)}.vmh i.sys{background:var(--d-brand)}
+.vmh b{display:block;font-size:14.5px;font-weight:600}.vmh small{display:block;color:var(--d-mute);font-size:12px;line-height:1.3}
+.vmq{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;width:calc(100% - 20px);margin-left:20px;min-height:40px;padding:8px 10px;border-radius:10px;background:var(--d-bg);border:1px dashed var(--d-line);font-size:13.5px;color:var(--d-fg)}
+.vmq:hover,.vmq:focus-visible{border-color:var(--d-brand);outline:none}
+.vmq span{flex:1;min-width:0}
+.vmq svg{width:16px;height:16px;flex:none;color:var(--d-mute);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.vmq .tk{font-family:var(--f-mono);font-size:12px;color:var(--d-brand);background:rgba(42,180,238,.12);border-radius:5px;padding:0 4px}
+.vm.off .vmq{opacity:.45;border-style:solid}
+.vm.off .vmh b{color:var(--d-mute)}
+.vme{display:none;gap:8px;margin:8px 0 0 20px}
+.vm.open .vme{display:grid;animation:hubin .18s ease-out}
+.vm.open .vmq{display:none}
+textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-height:1.4}
+.toks{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.toks span{font-size:12px;color:var(--d-mute)}
+.tok{all:unset;box-sizing:border-box;cursor:pointer;min-height:32px;padding:0 10px;display:inline-flex;align-items:center;border-radius:8px;font-family:var(--f-mono);font-size:12px;color:var(--d-brand);background:rgba(42,180,238,.12)}
+.tok:focus-visible{outline:2px solid var(--d-brand)}
+.vrow{display:flex;gap:8px}
+.vrow .dbtn{flex:1}
+.card.dim>*:not(h4){opacity:.42;pointer-events:none}
+[dir="rtl"].vmq,[dir="rtl"].inp{font-family:system-ui,"Segoe UI",Tahoma,sans-serif}
+.saying{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;max-width:428px}
+.saying svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.saying[hidden]{display:none}
+.saying.mute{color:var(--muted)}.saying.mute svg{stroke:var(--muted)}
+
+/* pin */
+#pin{position:absolute;inset:0;background:var(--d-bg);z-index:8;display:none;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px}
+#pin.on{display:flex}
+#pin h3{margin:0;font-size:21px}#pin p{margin:0;color:var(--d-mute);font-size:13.5px;text-align:center}
+.dots{display:flex;gap:14px;height:18px}.dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--d-mute)}.dots i.f{background:var(--d-brand);border-color:var(--d-brand)}
+.dots.shake{animation:shake .35s}@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.pad{display:grid;grid-template-columns:repeat(3,76px);gap:12px}
+.key{all:unset;box-sizing:border-box;cursor:pointer;height:64px;border-radius:50%;background:var(--d-panel);display:grid;place-items:center;font-size:24px;font-weight:500}
+.key:active{background:var(--d-line)}.key.t{background:transparent;font-size:14px;color:var(--d-mute)}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.001s!important;animation-iteration-count:1!important}}
+#v-saver{background-size:cover;background-position:center}
+#v-saver.hasbg:before{content:"";position:absolute;inset:0;background:rgba(3,7,9,.55)}
 </style>
 </head>
 <body>
@@ -529,6 +576,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
               <button class="hubbtn" data-open="recog"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M9 9.500v.5M15 9.500v.5M9.500 15a3.500 3.500 0 0 0 5 0"/></svg></span><span class="ht"><b>Recognition</b><small id="hub-rec-sub">Strictness 65 &middot; live check on</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="disp"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><span class="ht"><b>Display</b><small id="hub-disp-sub">Screensaver after 60 s</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="dev"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.500" width="12" height="19" rx="2"/><path d="M10.500 18.500h3"/></svg></span><span class="ht"><b>General</b><small id="hub-gen-sub">RA08 &middot; app 0.1 &middot; logs 30 days</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+              <button class="hubbtn wide" data-open="voice"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M15.500 8.500a5 5 0 0 1 0 7M18.500 5.500a9 9 0 0 1 0 13"/></svg></span><span class="ht"><b>Voice</b><small id="hub-voice">On &middot; 8 of 9 messages</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn wide" data-open="sys"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1l2.1-2.1M17 7l2.1-2.1"/></svg></span><span class="ht"><b>System</b><small>UTC+04:00 &middot; 24-hour clock &middot; storage, recovery</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
             </div>
 
@@ -538,8 +586,8 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
                 <div class="field"><label for="gw-url">Server</label><input class="inp mono" id="gw-url" value="https://diba-dev.azurewebsites.net"></div>
                 <button class="dbtn sm" id="btn-default-url">Use default server</button>
                 <p class="hint">Set by the gateway on start (<span class="mono">api_endpoint</span>). Users are fetched from <span class="mono">…/api/gateway/edge/users</span></p>
-                <div class="field"><label for="gw-ser">Device serial</label><input class="inp mono" id="gw-ser" value="70435fec41742283" placeholder="RA08-7F3A21C9"></div>
-                <p class="hint">Sent as <span class="mono">x-device-serial</span>. Leave empty to use this terminal's own serial, <span class="mono">RA08-7F3A21C9</span>.</p>
+                <div class="field"><label for="gw-ser">Device serial</label><input class="inp mono" id="gw-ser" value="RA08-7F3A21C9" readonly style="color:var(--d-mute)"></div>
+                <p class="hint">Read-only. Sent as <span class="mono">x-device-serial</span>; register this serial on the gateway.</p>
                 <div style="display:flex;gap:8px"><button class="dbtn pri" id="btn-test-conn" style="flex:1">Test connection</button><button class="dbtn" id="btn-save-conn" style="flex:1">Save</button></div>
               </div>
               <div class="card"><h4>Status</h4>
@@ -615,6 +663,8 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
             <div class="setbody" data-body="disp">
               <div class="card"><h4>Screensaver</h4>
                 <div class="field"><label for="d-to">Start after no one is seen for</label><div class="rng"><input type="range" id="d-to" min="10" max="300" step="10" value="60"><output id="d-to-o">60 s</output></div></div>
+                <div class="field"><label for="d-bg">Background image URL</label><input class="inp mono" id="d-bg" type="url" inputmode="url" value="" placeholder="https://example.com/lobby.jpg" spellcheck="false"></div>
+                <p class="hint" id="d-bg-h">Empty: plain black background.</p>
                 <div class="trow"><div class="t">Show clock and date</div><button class="sw" role="switch" aria-checked="true" aria-label="Show clock"></button></div>
               </div>
               <div class="card"><h4>Screen &amp; Privacy</h4>
@@ -633,12 +683,30 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
               </div>
               <div class="card"><h4>Sounds</h4>
                 <div class="trow"><div class="t">Result chimes<small>Rising for granted, falling for refused</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Result chimes" id="s-chime"></button></div>
-                <div class="trow"><div class="t">Voice prompts<small>Says the result, such as "Welcome, Jane"</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Voice prompts" id="s-voice"></button></div>
                 <div class="trow"><div class="t">Button sounds<small>A click for buttons, switches and PIN keys</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Button sounds" id="s-btn"></button></div>
                 <div class="trow"><div class="t">Startup sound<small>Three rising notes when the app starts</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Startup sound" id="s-start"></button></div>
                 <div class="field"><label for="s-vol">Speaker volume</label><div class="rng"><input type="range" id="s-vol" min="0" max="100" step="5" value="70"><output id="s-vol-o">70%</output></div></div>
                 <button class="dbtn pri" id="s-test">Test sounds</button>
-                <p class="hint">Plays the granted, refused, warning and already recognised chimes, then says "Welcome". Speaker volume sets the terminal's own media volume, so 100% is as loud as the speaker goes.</p>
+                <p class="hint">Plays the granted, refused, warning and already recognised chimes, then speaks the granted line in the voice chosen under Voice. Speaker volume sets the terminal's own media volume, so 100% is as loud as the speaker goes, and applies to the voice too.</p>
+              </div>
+            </div>
+
+            <div class="setbody" data-body="voice">
+              <div class="card"><h4>Voice</h4>
+                <div class="trow"><div class="t">Speak results<small>Say a short line after each decision</small></div><button class="sw" role="switch" aria-checked="true" aria-label="Speak results" id="v-master"></button></div>
+                <div class="field"><label>Speak in</label><div class="seg" role="group" aria-label="Speak in" id="v-speak"><button aria-pressed="true" data-s="en">English</button><button aria-pressed="false" data-s="ar">العربية</button></div></div>
+                <div class="field"><label>Voice</label><div class="seg" role="group" aria-label="Voice" id="v-voice"><button aria-pressed="true" data-v="f">Female</button><button aria-pressed="false" data-v="m">Male</button></div></div>
+                <div class="field"><label for="v-pitch">Pitch</label><div class="rng"><input type="range" id="v-pitch" min="5" max="15" value="10"><output id="v-pitch-o">Normal</output></div></div>
+                <div class="field"><label for="v-rate">Speed</label><div class="rng"><input type="range" id="v-rate" min="6" max="14" value="10"><output id="v-rate-o">1.0&times;</output></div></div>
+                <button class="dbtn" id="v-preview">Preview voice</button>
+                <p class="hint">The voices on offer come from the terminal's text-to-speech engine. If the chosen voice is not installed for a language, the engine's default voice is used.</p>
+                <p class="hint">Each line is spoken right after its result chime (Display, Sounds). Loudness follows the speaker volume there.</p>
+              </div>
+              <div class="card" id="v-msgcard"><h4>Messages</h4>
+                <div class="seg" role="group" aria-label="Message language"><button aria-pressed="true" data-lang="en">English</button><button aria-pressed="false" data-lang="ar">العربية</button></div>
+                <p class="hint">Tap a line to change it. Each event can be turned off on its own. <span class="mono">{name}</span>, <span class="mono">{door}</span> and <span class="mono">{time}</span> are filled in when it is spoken.</p>
+                <div class="list" id="vmlist"></div>
+                <button class="dbtn" id="v-resetall">Reset all to default</button>
               </div>
             </div>
 
@@ -712,6 +780,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
         </div>
 
       </div></div>
+      <div class="saying" id="saying" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M15.500 8.500a5 5 0 0 1 0 7"/></svg><bdi id="saying-t"></bdi></div>
       <div class="cap" id="cap"></div>
       <div class="cap mono" style="font-size:11.5px">Panel: 720 &times; 1280 px portrait, 160 dpi, 8 inch. 1 sketch px = 1.8 dp on the device.</div>
     </div>
@@ -733,6 +802,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
       <div><h3>Sounds carry the answer too</h3><p>A rising chime means the door is open, a falling one means it is not, a repeated note asks the person to check the card, and a soft note says they were already recognised. A short spoken prompt follows. Every control clicks so a press is never in doubt.</p></div>
       <div><h3>Lights repeat the answer</h3><p>The green light above the screen shows while access is granted and the red light for every other result, so the answer reads without looking at the panel. The white light comes on only when the room is dark and someone is there.</p></div>
       <div><h3>Failed photos are visible</h3><p>The Users section lists who could not be enrolled and why, so the problem is fixed by a new photo and not discovered at the door.</p></div>
+      <div><h3>A voice line per event</h3><p>Every decision has its own spoken message that can be turned off or reworded, in English and Arabic. Names are filled in only where the line asks for <span class="mono">{name}</span>, so a denied stranger never hears someone else's name.</p></div>
       <div><h3>PIN pad escape &amp; change flow</h3><p>Cancel sits bottom-left and backspace bottom-right. Change PIN in General reuses the keypad and asks for the new 4 digits twice.</p></div>
       <div><h3>Safe destructive actions &amp; toasts</h3><p>Reboot device, Restart app, Enrol all again and Factory reset ask first. Save, Sync users, Test and Upload show a toast.</p></div>
       <div><h3>Privacy &amp; offline boot</h3><p>Hiding names covers granted and denied results. If the gateway is unreachable at start the terminal opens the camera with its saved faces.</p></div>
@@ -777,7 +847,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   }
 
   function go(name,state){
-    current=name; clearTimers();
+    current=name; clearTimers(); $('#saying').hidden=true;
     Object.keys(views).forEach(function(k){views[k].classList.toggle('on',k===name)});
     $$('.navbtn').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.go===name))});
     $('#cap').textContent=caps[name];
@@ -790,6 +860,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     if(name==='settings'){
       if(state==='pin'){openPin('unlock')}
       else if(state==='sec'){showHub();openSec('users')}
+      else if(state==='voice'){showHub();openSec('voice')}
       else{showHub()}
     }
     lights(); fit();
@@ -800,8 +871,8 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     var defs={
       loading:[['Online boot','online'],['Gateway offline','offline']],
       saver:[],
-      scan:[['Looking','idle'],['Verifying','scan'],['Granted','ok'],['Auth failed','authfail'],['Not recognised','bad'],['Outside hours','hours'],['Live check failed','live'],['Already recognised','repeat']],
-      settings:[['Hub','open'],['Section page','sec'],['PIN screen','pin']]
+      scan:[['Looking','idle'],['Verifying','scan'],['Granted','ok'],['Auth failed','authfail'],['Not recognised','bad'],['Outside hours','hours'],['Access ended','expired'],['Not started yet','notyet'],['Live check failed','live'],['Already recognised','repeat'],['Remote open','remote']],
+      settings:[['Hub','open'],['Section page','sec'],['Voice page','voice'],['PIN screen','pin']]
     }[name]||[];
     if(!defs.length){el.innerHTML='<span class="lbl">Tap the panel to wake it</span>';return}
     var l=document.createElement('span');l.className='lbl';l.textContent='State';el.appendChild(l);
@@ -815,7 +886,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
         else if(name==='scan')setScan(d[1]);
         else if(name==='settings'){
           if(d[1]==='pin'){openPin('unlock')}
-          else{$('#pin').classList.remove('on');d[1]==='sec'?openSec('users'):showHub()}
+          else{$('#pin').classList.remove('on');d[1]==='sec'?openSec('users'):d[1]==='voice'?openSec('voice'):showHub()}
         }
       };
       el.appendChild(b);
@@ -945,10 +1016,6 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
       });
     });
   }
-  function say(text,delay){
-    if(!sketchSound||!sw('#s-voice')||!window.speechSynthesis)return;
-    setTimeout(function(){speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(text);u.volume=(+$('#s-vol').value)/100;speechSynthesis.speak(u)},sw('#s-chime')?(delay||450):0);
-  }
   function ledSet(g,r,w){$('#led-g').classList.toggle('on',!!g);$('#led-r').classList.toggle('on',!!r);$('#led-w').classList.toggle('on',!!w)}
   /* green for granted, red for any other result, white when the room is dark and someone is at the terminal */
   function lights(){
@@ -956,7 +1023,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     var st=$('#l-status').getAttribute('aria-checked')==='true', wh=$('#l-white').getAttribute('aria-checked')==='true';
     var awake=current==='scan'||current==='settings';
     var level=room==='dark'?18:112, dark=level<+$('#l-dark').value;
-    var g=st&&current==='scan'&&lastScan==='ok', r=st&&current==='scan'&&['bad','authfail','hours','live'].indexOf(lastScan)>=0;
+    var g=st&&current==='scan'&&(lastScan==='ok'||lastScan==='remote'), r=st&&current==='scan'&&['bad','authfail','hours','expired','notyet','live'].indexOf(lastScan)>=0;
     /* white goes out while green or red shows, so the colour is easy to see */
     ledSet(g, r, wh&&dark&&awake&&!g&&!r);
   }
@@ -991,13 +1058,17 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
       var hSub=showName?'Maria Kovac &middot; outside your allowed hours':'Access outside scheduled hours';
       html='<div class="row"><span class="badge">'+icons.warn+'</span><div><h3>Outside your hours</h3><p>'+hSub+'</p></div></div>';
     }
+    if(s==='expired'){oc='warn';rc='warn';html='<div class="row"><span class="badge">'+icons.warn+'</span><div><h3>Access has ended</h3><p>'+(showName?'Maria Kovac &middot; please see reception':'Please see reception')+'</p></div></div>'}
+    if(s==='notyet'){oc='warn';rc='warn';html='<div class="row"><span class="badge">'+icons.warn+'</span><div><h3>Access has not started</h3><p>'+(showName?'Maria Kovac &middot; please see reception':'Please see reception')+'</p></div></div>'}
+    if(s==='remote'){oc='ok';rc='ok';html='<div class="row"><span class="badge">'+icons.ok+'</span><div><h3>Door opened</h3><p>Opened remotely by an admin</p></div></div>'}
     if(s==='live'){oc='warn';rc='warn';html='<div class="row"><span class="badge">'+icons.warn+'</span><div><h3>Look straight at the camera</h3><p>Remove sunglasses or step out of glare</p></div></div>'}
     if(s==='repeat'){oc='';rc='info';html='<div class="row"><span class="badge">'+icons.clock+'</span><div><h3>Already recognised, Jane Doe</h3><p>You can scan again in <span class="mono" id="rep-left">8</span> s</p></div></div>';
       var left=8;timers.push(setInterval(function(){left=Math.max(0,left-1);var e=$('#rep-left');if(e)e.textContent=left},1000))}
     o.className='oval '+oc; r.className='result '+rc; r.innerHTML=html;
     lastScan=s; lights();
-    var spoken={ok:'Welcome, Jane Doe',authfail:'Access revoked',bad:'Not recognised',hours:'Outside your hours',live:'Look at the camera',repeat:'Already recognised'}[s];
-    if(spoken){chime({ok:'ok',authfail:'bad',bad:'bad',hours:'warn',live:'warn',repeat:'repeat'}[s]);say(spoken)}
+    var ck={ok:'ok',remote:'ok',authfail:'bad',bad:'bad',hours:'warn',expired:'warn',notyet:'warn',live:'warn',repeat:'repeat'}[s];
+    if(ck)chime(ck);
+    voiceFor(s==='authfail'?'inactive':s);
     var v=$('#v-scan'); v.className='view on'+(oc && oc!=='scan'?' '+oc:'');
     r.style.animation='none'; void r.offsetWidth; r.style.animation='rise .35s ease-out';
     var rp=$('#ripple'), bu=$('#burst'); rp.classList.remove('go'); bu.classList.remove('go'); void rp.offsetWidth;
@@ -1061,7 +1132,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   })();
 
   /* settings */
-  var secTitles={conn:'Connection',users:'Users',logs:'Logs',door:'Door',recog:'Recognition',disp:'Display',dev:'General',sys:'System'};
+  var secTitles={conn:'Connection',users:'Users',logs:'Logs',door:'Door',recog:'Recognition',disp:'Display',voice:'Voice',dev:'General',sys:'System'};
   function openSec(k){
     $('#hub').classList.remove('on');
     $$('.setbody').forEach(function(b){b.classList.toggle('on',b.dataset.body===k);if(b.dataset.body===k)b.scrollTop=0});
@@ -1106,7 +1177,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     $$('#soundctl .pill').forEach(function(x){x.setAttribute('aria-pressed',String(x===p))});
     sketchSound=p.dataset.snd==='on'; if(sketchSound)chime('tap');
   }});
-  $('#s-test').onclick=function(){['ok','bad','warn','repeat'].forEach(function(c,i){setTimeout(function(){chime(c)},i*1300)});say('Welcome',4*1300)};
+  $('#s-test').onclick=function(){['ok','bad','warn','repeat'].forEach(function(c,i){setTimeout(function(){chime(c)},i*1300)});setTimeout(function(){if(sketchSound)speak(fill(vState.ok[sLang],sample.name),sLang)},4*1300)};
   /* every control on the panel clicks */
   $('#screen').addEventListener('click',function(e){if(e.target.closest('button,.sw,.hubbtn,.dbtn,.pill,.key'))chime('tap')},true);
   bind('#l-dark','#l-dark-o',function(v){return v});
@@ -1125,6 +1196,8 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
       else{clearInterval(window.__lt);testing=false;lights();m.style.color='var(--d-ok)';m.textContent='The board accepted all three lights.'}
     },1000);
   };
+  bind('#v-rate','#v-rate-o',function(v){return (v/10).toFixed(1)+'\u00d7'});
+  bind('#v-pitch','#v-pitch-o',function(v){v=+v;return v===10?'Normal':v<10?(v<=7?'Deep':'Lower'):(v>=13?'Bright':'Higher')});
 
 
   /* action buttons & toasts */
@@ -1214,6 +1287,102 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
       setTimeout(function(){go('loading')},900);
     });
   };
+
+  /* voice messages */
+  var VM=[
+    {k:'ok',c:'ok',t:'Access granted',w:'Face matched and the door opened',en:'Welcome, {name}',ar:'أهلاً {name}'},
+    {k:'bad',c:'bad',t:'Not recognised',w:'No enrolled face matched',en:'Sorry, I do not recognise you. Please see reception.',ar:'عذراً، لم يتم التعرف عليك. يرجى مراجعة الاستقبال.'},
+    {k:'hours',c:'warn',t:'Outside allowed hours',w:'Known person, outside their schedule',en:'Sorry {name}, access is not allowed at this time.',ar:'عذراً {name}، الدخول غير مسموح في هذا الوقت.'},
+    {k:'expired',c:'warn',t:'Access has ended',w:'Their valid-to date has passed',en:'Your access has ended. Please see reception.',ar:'انتهت صلاحية دخولك. يرجى مراجعة الاستقبال.'},
+    {k:'notyet',c:'warn',t:'Access not started',w:'Their valid-from date is still ahead',en:'Your access has not started yet.',ar:'لم تبدأ صلاحية دخولك بعد.'},
+    {k:'inactive',c:'warn',t:'Access revoked',w:'Person is disabled or revoked on the gateway',en:'Access not allowed. Please contact security.',ar:'الدخول غير مسموح. يرجى التواصل مع الأمن.'},
+    {k:'repeat',c:'sys',t:'Already recognised',w:'Same person again within the repeat time',en:'Already recognised.',ar:'تم التعرف عليك مسبقاً.'},
+    {k:'live',c:'warn',t:'Live check failed',w:'A photo or screen was held up',en:'Please look straight at the camera.',ar:'يرجى النظر مباشرة إلى الكاميرا.'},
+    {k:'remote',c:'sys',t:'Door opened remotely',w:'An admin opened the door from the portal',en:'Door open.',ar:'الباب مفتوح.',off:1}
+  ];
+  var vLang='en', sLang='en', vState={};
+  VM.forEach(function(m){vState[m.k]={on:!m.off,en:m.en,ar:m.ar}});
+  var sample={name:'Jane Doe',door:'Main entrance',time:'08:15'};
+  var who={ok:'Jane Doe',repeat:'Jane Doe',inactive:'Jane Doe',hours:'Maria Kovac',expired:'Maria Kovac',notyet:'Maria Kovac'};
+  function esc(t){return t.replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function fill(t,name){var sn=$('#sw-showname').getAttribute('aria-checked')==='true';var o=t.replace(/\{(name|door|time)\}/g,function(_,k){return k==='name'?(sn?(name||''):''):sample[k]});return o.replace(/[ \t]+([,\u060c.!?\u061f])/g,'$1').replace(/[,\u060c]\s*([.!?\u061f]|$)/g,'$1').replace(/\s{2,}/g,' ').trim()}
+  function pretty(t){return esc(t).replace(/\{(name|door|time)\}/g,'<span class="tk">{$1}</span>')}
+  var spk='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M15.500 8.500a5 5 0 0 1 0 7"/></svg>';
+  function voiceOn(){return $('#v-master').getAttribute('aria-checked')==='true'}
+  function speak(text,lang){
+    if(!window.speechSynthesis)return;
+    speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(text); lang=lang||vLang; u.lang=lang==='ar'?'ar-AE':'en-GB';
+    u.volume=$('#s-vol').value/100; u.rate=$('#v-rate').value/10; u.pitch=$('#v-pitch').value/10;
+    var want=$('#v-voice button[aria-pressed="true"]').dataset.v, lp=u.lang.slice(0,2);
+    var vs=speechSynthesis.getVoices().filter(function(v){return v.lang.slice(0,2)===lp});
+    var re=want==='m'?/male|man|david|george|daniel|james|ryan|guy|hamed|naayf/i:/female|woman|zira|hazel|susan|libby|sonia|samantha|hoda|salma|laila/i;
+    var pick=vs.filter(function(v){return re.test(v.name)&&!(want==='m'&&/female/i.test(v.name))})[0];
+    if(pick)u.voice=pick;
+    speechSynthesis.speak(u);
+  }
+  function hubVoice(){
+    var n=VM.filter(function(m){return vState[m.k].on}).length;
+    $('#hub-voice').innerHTML=voiceOn()?'On &middot; '+n+' of '+VM.length+' messages':'Off';
+    $('#v-msgcard').classList.toggle('dim',!voiceOn());
+  }
+  function renderVM(){
+    var L=$('#vmlist'), open=($('.vm.open',L)||{}).dataset; open=open&&open.k; L.innerHTML='';
+    var dir=vLang==='ar'?' dir="rtl"':'';
+    VM.forEach(function(m){
+      var st=vState[m.k], row=document.createElement('div');
+      row.className='vm'+(st.on?'':' off')+(open===m.k?' open':''); row.dataset.k=m.k;
+      row.innerHTML='<div class="vmh"><i class="'+m.c+'"></i><div><b>'+m.t+'</b><small>'+m.w+'</small></div>'+
+        '<button class="sw" role="switch" aria-checked="'+st.on+'" aria-label="Speak when: '+m.t+'"></button></div>'+
+        '<button class="vmq"'+dir+' aria-label="Edit message for '+m.t+'">'+spk+'<span>'+pretty(st[vLang])+'</span></button>'+
+        '<div class="vme"><textarea class="inp" rows="2"'+dir+' aria-label="Message for '+m.t+'">'+esc(st[vLang])+'</textarea>'+
+        '<div class="toks"><span>Insert</span><button class="tok" data-t="{name}">{name}</button><button class="tok" data-t="{door}">{door}</button><button class="tok" data-t="{time}">{time}</button></div>'+
+        '<div class="vrow"><button class="dbtn sm" data-a="play">Play</button><button class="dbtn sm" data-a="reset">Default</button><button class="dbtn sm pri" data-a="done">Done</button></div></div>';
+      var ta=$('textarea',row);
+      $('.sw',row).onclick=function(){st.on=!st.on;renderVM();hubVoice()};
+      $('.vmq',row).onclick=function(){$$('.vm.open',L).forEach(function(x){x.classList.remove('open')});row.classList.add('open');ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)};
+      ta.oninput=function(){st[vLang]=ta.value};
+      $$('.tok',row).forEach(function(b){b.onclick=function(){var a=ta.selectionStart,z=ta.selectionEnd;ta.value=ta.value.slice(0,a)+b.dataset.t+ta.value.slice(z);st[vLang]=ta.value;ta.focus();ta.setSelectionRange(a+b.dataset.t.length,a+b.dataset.t.length)}});
+      $$('.vrow .dbtn',row).forEach(function(b){b.onclick=function(){
+        if(b.dataset.a==='play')speak(fill(ta.value,who[m.k]));
+        if(b.dataset.a==='reset'){ta.value=m[vLang];st[vLang]=m[vLang]}
+        if(b.dataset.a==='done'){if(!ta.value.trim()){ta.value=m[vLang];st[vLang]=m[vLang]}row.classList.remove('open');renderVM()}
+      }});
+      L.appendChild(row);
+    });
+  }
+  $$('.seg button[data-lang]').forEach(function(b){b.onclick=function(){vLang=b.dataset.lang;$$('.seg button[data-lang]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});renderVM()}});
+  $('#v-master').addEventListener('click',function(){setTimeout(hubVoice,0)});
+  $('#v-resetall').onclick=function(){VM.forEach(function(m){vState[m.k]={on:!m.off,en:m.en,ar:m.ar}});renderVM();hubVoice()};
+  function voiceFor(s){
+    var box=$('#saying'), t=$('#saying-t'), st=vState[s];
+    if(!st){box.hidden=true;return}
+    box.hidden=false;
+    if(!voiceOn()){box.className='saying mute';t.textContent='Silent: Speak results is off';return}
+    if(!st.on){box.className='saying mute';t.textContent='Silent: this message is turned off';return}
+    var line=fill(st[sLang],who[s]); box.className='saying'; t.textContent='Says: “'+line+'”';
+    if(sketchSound)setTimeout(function(){speak(line,sLang)},sw('#s-chime')?450:0);
+  }
+  $$('#v-voice button').forEach(function(b){b.onclick=function(){$$('#v-voice button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))})}});
+  $('#v-preview').onclick=function(){speak(fill(vState.ok[sLang],sample.name),sLang)};
+  $$('#v-speak button').forEach(function(b){b.onclick=function(){sLang=b.dataset.s;$$('#v-speak button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});
+    vLang=sLang;$$('.seg button[data-lang]').forEach(function(x){x.setAttribute('aria-pressed',String(x.dataset.lang===sLang))});renderVM()}});
+  renderVM(); hubVoice();
+
+  /* screensaver background: empty means plain black. The image is dimmed so the clock stays readable. */
+  (function(){
+    var i=$('#d-bg'), h=$('#d-bg-h'), v=views.saver;
+    function apply(){
+      var u=i.value.trim();
+      if(!u){v.style.backgroundImage='';v.classList.remove('hasbg');h.style.color='';h.textContent='Empty: plain black background.';return}
+      if(!/^https?:\/\/\S+$/i.test(u)){h.style.color='var(--d-bad)';h.textContent='Enter a full address starting with https://';return}
+      var img=new Image();
+      img.onload=function(){v.style.backgroundImage='url("'+u.replace(/"/g,'%22')+'")';v.classList.add('hasbg');h.style.color='var(--d-ok)';h.textContent='Image loaded. It is downloaded once, kept on the terminal and dimmed behind the clock.'};
+      img.onerror=function(){v.style.backgroundImage='';v.classList.remove('hasbg');h.style.color='var(--d-warn)';h.textContent='Could not load the image. The screensaver stays black until it loads.'};
+      h.style.color='';h.textContent='Loading image...';img.src=u;
+    }
+    i.addEventListener('change',apply);i.addEventListener('blur',apply);
+  })();
 
   /* PIN pad (Unlock + Change PIN flow, Cancel + Backspace icon) */
   var entered='';

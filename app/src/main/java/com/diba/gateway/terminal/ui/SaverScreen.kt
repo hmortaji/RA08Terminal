@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.diba.gateway.terminal.core.SaverBackground
 import com.diba.gateway.terminal.core.TerminalCore
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -80,6 +81,7 @@ private const val MOVE_EVERY_MS = 10_000L
 @Composable
 fun SaverScreen(core: TerminalCore) {
     val link by core.link.collectAsState()
+    val bg by core.saverBackground.state.collectAsState()
     val (time, date) = rememberClock(core.settings.clock24)
     val t = rememberInfiniteTransition(label = "saver")
     val breathe by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(2000), RepeatMode.Reverse), label = "breathe")
@@ -89,6 +91,11 @@ fun SaverScreen(core: TerminalCore) {
         val area = with(density) { IntSize(maxWidth.roundToPx(), maxHeight.roundToPx()) }
         val top = with(density) { 56.dp.roundToPx() }      // below the status row
         val bottom = with(density) { 72.dp.roundToPx() }   // above "Step in front of the camera"
+        // the downloaded background, dimmed so the clock stays readable
+        (bg as? SaverBackground.State.Ready)?.let { ready ->
+            StoredPicture(core.photos, { ready.file }, ready.version, 1280, Modifier.fillMaxSize()) {}
+            Box(Modifier.fillMaxSize().background(Color(0x8C030709)))
+        }
         var block by remember { mutableStateOf(IntSize.Zero) }
         var pos by remember { mutableStateOf<IntOffset?>(null) }
         val fade = remember { Animatable(1f) }

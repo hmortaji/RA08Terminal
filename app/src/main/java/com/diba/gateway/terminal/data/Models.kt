@@ -10,7 +10,9 @@ data class BootStep(val label: String, val state: StepState = StepState.WAITING,
 sealed class ScanUi {
     object Idle : ScanUi()
     data class Granted(val name: String, val score: Int, val seconds: Int, val at: Long, val showName: Boolean, val personId: String = "") : ScanUi()
-    data class Denied(val title: String, val detail: String, val warning: Boolean, val at: Long) : ScanUi()
+    /** [event] picks the spoken line; [name] fills its {name} (empty for an unknown face). */
+    data class Denied(val title: String, val detail: String, val warning: Boolean, val at: Long,
+                      val event: VoiceEvent = VoiceEvent.UNKNOWN, val name: String = "") : ScanUi()
     /** The same person again within the repeat time. Nothing happens at the door; the card says when they can try again. */
     data class Repeat(val personId: String, val name: String, val showName: Boolean, val until: Long, val at: Long) : ScanUi()
 }

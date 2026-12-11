@@ -13,12 +13,14 @@ import com.diba.gateway.terminal.data.ScanUi
 import com.diba.gateway.terminal.data.Screen
 import com.diba.gateway.terminal.data.Settings
 import com.diba.gateway.terminal.data.StepState
+import com.diba.gateway.terminal.data.VoiceEvent
 import com.diba.gateway.terminal.device.DarkDetector
 import com.diba.gateway.terminal.device.DeviceInfo
 import com.diba.gateway.terminal.device.Door
 import com.diba.gateway.terminal.device.Leds
 import com.diba.gateway.terminal.device.NetworkMonitor
 import com.diba.gateway.terminal.device.Sounds
+import com.diba.gateway.terminal.device.Voice
 import com.diba.gateway.terminal.face.CameraSource
 import com.diba.gateway.terminal.face.FaceEngine
 import com.diba.gateway.terminal.face.Recognizer
@@ -50,6 +52,8 @@ class TerminalCore(val app: Application) {
     val leds = Leds(app)
     val network = NetworkMonitor(app)
     val sounds = Sounds(app, settings)
+    val voice = Voice(app, settings)
+    val saverBackground = SaverBackground(app, settings)
     val engine = FaceEngine(app, settings)
     val api = GatewayApi(settings, device)
     val photos = PhotoStore(app)
@@ -136,6 +140,7 @@ class TerminalCore(val app: Application) {
         if (started) return
         started = true
         sounds.startup()
+        saverBackground.start(scope)
         scope.launch(Dispatchers.IO) { runBoot() }
         scope.launch { ticker() }
         scope.launch { _scan.collect { showStatusLight(it); announce(it) } }
@@ -247,14 +252,20 @@ class TerminalCore(val app: Application) {
     }
 
     // ---------------------------------------------------------------- sounds
-    /** A chime and a spoken prompt for each new result card. */
+    /** A chime for each new result card, then the line set for it under Settings, Voice. */
     private fun announce(s: ScanUi) {
         when (s) {
-            is ScanUi.Granted -> sounds.result(Sounds.Chime.GRANTED, if (s.showName) "Welcome, ${s.name}" else "Welcome")
-            is ScanUi.Denied -> sounds.result(if (s.warning) Sounds.Chime.WARNING else Sounds.Chime.DENIED, s.title)
-            is ScanUi.Repeat -> sounds.result(Sounds.Chime.REPEAT, "Already recognised")
+            is ScanUi.Granted -> voice.say(VoiceEvent.GRANTED, s.name, sounds.result(Sounds.Chime.GRANTED))
+            is ScanUi.Denied -> voice.say(s.event, s.name, sounds.result(if (s.warning) Sounds.Chime.WARNING else Sounds.Chime.DENIED))
+            is ScanUi.Repeat -> voice.say(VoiceEvent.ALREADY, s.name, sounds.result(Sounds.Chime.REPEAT))
             ScanUi.Idle -> {}
         }
+    }
+
+    /** Test sounds: every result chime in turn, then the granted line in the chosen voice. */
+    fun testSounds() {
+        val after = sounds.test()
+        voice.speak(voice.fillLine(settings.voiceLine(VoiceEvent.GRANTED, settings.voiceLang), "Jane Doe"), delayMs = after)
     }
 
     // ---------------------------------------------------------------- lights
@@ -377,7 +388,7 @@ class TerminalCore(val app: Application) {
                     Rules.Verdict.NOT_YET_VALID -> Triple("Access has not started", if (named) "${person.name} \u00b7 please see reception" else "Please see reception", "not_yet_valid")
                     else -> Triple("Access revoked", if (named) "${person.name} \u00b7 contact security" else "Access is disabled or revoked \u00b7 contact security", "inactive")
                 }
-                deny(title, detail, v != Rules.Verdict.INACTIVE, "face_denied", person.personId, person.name, score, reason)
+                deny(title, detail, v != Rules.Verdict.INACTIVE, "face_denied", person.personId, person.name, score, reason, VoiceEvent.forVerdict(v), person.name)
             }
         }
     }
@@ -386,13 +397,14 @@ class TerminalCore(val app: Application) {
         val now = System.currentTimeMillis()
         if (now - lastDeniedAt < 3000 || now - lastGrantAt < settings.relaySeconds * 1000L + 1000) return
         decided = true
-        if (liveness) deny("Look straight at the camera", "Remove sunglasses or step out of glare", true, "face_denied", null, "Live check failed", 0f, "liveness_failed")
-        else deny("Not recognised", "Ask reception to add or update your photo", false, "face_denied", null, "Unknown face", 0f, "unknown_face")
+        if (liveness) deny("Look straight at the camera", "Remove sunglasses or step out of glare", true, "face_denied", null, "Live check failed", 0f, "liveness_failed", VoiceEvent.LIVENESS)
+        else deny("Not recognised", "Ask reception to add or update your photo", false, "face_denied", null, "Unknown face", 0f, "unknown_face", VoiceEvent.UNKNOWN)
     }
 
-    private fun deny(title: String, detail: String, warning: Boolean, type: String, personId: String?, who: String, score: Float, reason: String) {
+    private fun deny(title: String, detail: String, warning: Boolean, type: String, personId: String?, who: String, score: Float, reason: String,
+                     event: VoiceEvent, name: String = "") {
         lastDeniedAt = System.currentTimeMillis()
-        _scan.value = ScanUi.Denied(title, detail, warning, lastDeniedAt)
+        _scan.value = ScanUi.Denied(title, detail, warning, lastDeniedAt, event, name)
         logEvent(type, personId, who, score, reason, false)
     }
 
@@ -446,7 +458,7 @@ class TerminalCore(val app: Application) {
     private fun command(type: String, args: JSONObject): Pair<Boolean, String> = when (type) {
         "open_door" -> {
             val ok = door.open(args.optInt("durationSeconds", settings.relaySeconds))
-            if (ok) sounds.result(Sounds.Chime.GRANTED, null)
+            if (ok) voice.say(VoiceEvent.REMOTE_OPEN, delayMs = sounds.result(Sounds.Chime.GRANTED))
             val id = UUID.randomUUID().toString()
             db.addLog("sys", "Remote command", "Open door by admin")
             db.addLog("ok", "Admin", "Door opened from the gateway", id,

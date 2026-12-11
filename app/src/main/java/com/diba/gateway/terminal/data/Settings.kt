@@ -57,11 +57,36 @@ class Settings(private val ctx: Context) {
     var showClock: Boolean get() = b("showClock", true); set(v) = put("showClock", v)
     var brightness: Int get() = i("brightness", 80); set(v) = put("brightness", v.coerceIn(10, 100))
     var showName: Boolean get() = b("showName", true); set(v) = put("showName", v)
+    /** Picture behind the screensaver clock. Empty keeps the plain black background. */
+    var saverBackgroundUrl: String get() = s("saverBackgroundUrl", ""); set(v) = put("saverBackgroundUrl", v.trim())
+    /** The URL the stored background file was downloaded from, so a changed URL is fetched again. */
+    var saverBackgroundSaved: String get() = s("saverBackgroundSaved", ""); set(v) = put("saverBackgroundSaved", v)
 
     /** Chime for each access result. */
     var resultChimes: Boolean get() = b("resultChimes", true); set(v) = put("resultChimes", v)
-    /** Spoken prompt for each access result, when the terminal has a text to speech voice. */
+    /** Spoken line for each access result (Settings, Voice), when the terminal has a text to speech voice. */
     var voicePrompts: Boolean get() = b("voicePrompts", true); set(v) = put("voicePrompts", v)
+    /** Language the lines are spoken in: "en" or "ar". */
+    var voiceLang: String get() = s("voiceLang", VoiceText.EN); set(v) = put("voiceLang", if (v == VoiceText.AR) VoiceText.AR else VoiceText.EN)
+    var voiceMale: Boolean get() = b("voiceMale", false); set(v) = put("voiceMale", v)
+    /** Pitch in tenths: 10 is the voice's normal pitch. */
+    var voicePitch: Int get() = i("voicePitch", 10); set(v) = put("voicePitch", v.coerceIn(5, 15))
+    /** Speed in tenths: 10 is normal speed. */
+    var voiceRate: Int get() = i("voiceRate", 10); set(v) = put("voiceRate", v.coerceIn(6, 14))
+
+    fun voiceEnabled(e: VoiceEvent) = b("voice.${e.key}.on", e.onByDefault)
+    fun setVoiceEnabled(e: VoiceEvent, on: Boolean) = put("voice.${e.key}.on", on)
+    /** The line for [e] in [lang]; the default until it has been changed. */
+    fun voiceLine(e: VoiceEvent, lang: String): String = s("voice.${e.key}.$lang", "").ifBlank { e.default(lang) }
+    /** Stores a changed line. A blank line, or the default itself, goes back to following the default. */
+    fun setVoiceLine(e: VoiceEvent, lang: String, text: String) {
+        val t = text.trim()
+        if (t.isEmpty() || t == e.default(lang)) p.edit().remove("voice.${e.key}.$lang").apply() else put("voice.${e.key}.$lang", t)
+    }
+    /** Every message back to its default text and switch. The voice, pitch and speed stay. */
+    fun resetVoiceMessages() {
+        p.edit().apply { p.all.keys.filter { it.startsWith("voice.") }.forEach { remove(it) } }.apply()
+    }
     /** Three rising notes once when the app starts. */
     var startupSound: Boolean get() = b("startupSound", true); set(v) = put("startupSound", v)
     /** Click for buttons, switches and PIN keys. */
