@@ -12,6 +12,7 @@ import com.diba.gateway.terminal.data.ScanUi
 import com.diba.gateway.terminal.data.Screen
 import com.diba.gateway.terminal.data.Settings
 import com.diba.gateway.terminal.data.StepState
+import com.diba.gateway.terminal.device.Beeper
 import com.diba.gateway.terminal.device.DeviceInfo
 import com.diba.gateway.terminal.device.Door
 import com.diba.gateway.terminal.face.CameraSource
@@ -45,6 +46,7 @@ class TerminalCore(val app: Application) {
     val engine = FaceEngine(app, settings)
     val api = GatewayApi(settings, device)
     val photos = PhotoStore(app)
+    private val beeper = Beeper()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val sync: SyncManager = SyncManager(settings, db, engine, api, device, photos, { type, args -> command(type, args) }, { iot.restart() })
@@ -84,6 +86,8 @@ class TerminalCore(val app: Application) {
     @Volatile private var lastActivity = System.currentTimeMillis()
     @Volatile private var faceSince = 0L
     @Volatile private var decided = false
+    /** Faces in the engine when the current face appeared. With none, there is nothing to match, so the answer is given at once. */
+    @Volatile private var enrolledAtFace = -1
     @Volatile private var lastGrantAt = 0L
     @Volatile private var lastDeniedAt = 0L
     private var started = false
@@ -147,7 +151,7 @@ class TerminalCore(val app: Application) {
             else {
                 var waited = 0
                 while (sync.link.value == LinkState.RECONNECTING && waited < 7000) { delay(250); waited += 250 }
-                if (sync.link.value == LinkState.ONLINE) step(3, StepState.DONE, "${sync.latency.value} ms") else step(3, StepState.SKIPPED, "Offline, continuing")
+                if (sync.link.value == LinkState.ONLINE) step(3, StepState.DONE, "${sync.latency.value} ms") else step(3, StepState.SKIPPED, "Unreachable")
             }
 
             step(4, StepState.RUNNING)
@@ -163,7 +167,10 @@ class TerminalCore(val app: Application) {
                 sync.refreshCounters(); val c = sync.info.value
                 step(4, StepState.SKIPPED, if (c.people > 0) "${c.enrolled} saved" else "Nothing yet")
             }
-            _bootTitle.value = "Ready"; _bootSub.value = "Opening the camera"
+            if (settings.isConfigured && sync.link.value != LinkState.ONLINE) {
+                // the gateway did not answer: the door still works with the faces stored on the terminal
+                _bootTitle.value = "Ready (Offline)"; _bootSub.value = "Using ${sync.info.value.enrolled} saved faces, opening the camera"
+            } else { _bootTitle.value = "Ready"; _bootSub.value = "Opening the camera" }
             delay(900)
         } catch (t: Throwable) {
             Log.e("Core", "boot failed", t)
@@ -200,7 +207,8 @@ class TerminalCore(val app: Application) {
             if (_screen.value == Screen.SCAN && !_faceInView.value && _scan.value == ScanUi.Idle &&
                 now - lastActivity > settings.saverSeconds * 1000L) setScreen(Screen.SAVER)
             // a face stayed in front of the camera without any decision
-            if (_faceInView.value && !decided && faceSince > 0 && now - faceSince > 5000 && _screen.value == Screen.SCAN) {
+            val giveUpMs = if (enrolledAtFace == 0) NO_FACES_REJECT_MS else NO_DECISION_REJECT_MS
+            if (_faceInView.value && !decided && faceSince > 0 && now - faceSince > giveUpMs && _screen.value == Screen.SCAN) {
                 decided = true; scope.launch(Dispatchers.IO) { rejected(false) }
             }
         }
@@ -211,7 +219,7 @@ class TerminalCore(val app: Application) {
         val now = System.currentTimeMillis()
         if (count > 0) {
             lastActivity = now
-            if (!_faceInView.value) { faceSince = now; decided = false }
+            if (!_faceInView.value) { faceSince = now; decided = false; enrolledAtFace = engine.faceCount() }
             _faceInView.value = true
             if (_screen.value == Screen.SAVER) setScreen(Screen.SCAN)
         } else if (_faceInView.value) {
@@ -230,16 +238,19 @@ class TerminalCore(val app: Application) {
                 val opened = door.open(settings.relaySeconds)
                 lastGrantAt = now
                 _scan.value = ScanUi.Granted(person.name, score.toInt(), settings.relaySeconds, now, settings.showName, person.personId)
+                if (settings.sounds) beeper.granted()
                 logEvent("face_granted", person.personId, person.name, score, null, opened)
             }
             else -> {
-                val (title, reason) = when (v) {
-                    Rules.Verdict.OUTSIDE_HOURS -> "Outside your hours" to "outside_schedule"
-                    Rules.Verdict.EXPIRED -> "Access has ended" to "expired"
-                    Rules.Verdict.NOT_YET_VALID -> "Access has not started" to "not_yet_valid"
-                    else -> "Access not allowed" to "inactive"
+                // with names hidden, the detail line says what happened without saying who
+                val named = settings.showName
+                val (title, detail, reason) = when (v) {
+                    Rules.Verdict.OUTSIDE_HOURS -> Triple("Outside your hours", if (named) "${person.name} \u00b7 outside your allowed hours" else "Access outside scheduled hours", "outside_schedule")
+                    Rules.Verdict.EXPIRED -> Triple("Access has ended", if (named) "${person.name} \u00b7 please see reception" else "Please see reception", "expired")
+                    Rules.Verdict.NOT_YET_VALID -> Triple("Access has not started", if (named) "${person.name} \u00b7 please see reception" else "Please see reception", "not_yet_valid")
+                    else -> Triple("Access revoked", if (named) "${person.name} \u00b7 contact security" else "Access is disabled or revoked \u00b7 contact security", "inactive")
                 }
-                deny(title, if (settings.showName) person.name else "Please see reception", true, "face_denied", person.personId, person.name, score, reason)
+                deny(title, detail, v != Rules.Verdict.INACTIVE, "face_denied", person.personId, person.name, score, reason)
             }
         }
     }
@@ -248,13 +259,14 @@ class TerminalCore(val app: Application) {
         val now = System.currentTimeMillis()
         if (now - lastDeniedAt < 3000 || now - lastGrantAt < settings.relaySeconds * 1000L + 1000) return
         decided = true
-        if (liveness) deny("Look at the camera", "Face the screen directly, without a photo or phone", true, "face_denied", null, "Live check failed", 0f, "liveness_failed")
+        if (liveness) deny("Look straight at the camera", "Remove sunglasses or step out of glare", true, "face_denied", null, "Live check failed", 0f, "liveness_failed")
         else deny("Not recognised", "Ask reception to add or update your photo", false, "face_denied", null, "Unknown face", 0f, "unknown_face")
     }
 
     private fun deny(title: String, detail: String, warning: Boolean, type: String, personId: String?, who: String, score: Float, reason: String) {
         lastDeniedAt = System.currentTimeMillis()
         _scan.value = ScanUi.Denied(title, detail, warning, lastDeniedAt)
+        if (settings.sounds) beeper.denied()
         logEvent(type, personId, who, score, reason, false)
     }
 
@@ -320,8 +332,8 @@ class TerminalCore(val app: Application) {
         else -> false to "Unknown command"
     }
 
-    /** Starts the app again a second from now. Used when the board does not let the app reboot it. */
-    private fun restartApp() {
+    /** Starts the app again a second from now. Also used when the board does not let the app reboot it. */
+    fun restartApp() {
         val launch = app.packageManager.getLaunchIntentForPackage(app.packageName) ?: return
         launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
         val pi = android.app.PendingIntent.getActivity(app, 0, launch, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_CANCEL_CURRENT)
@@ -345,6 +357,20 @@ class TerminalCore(val app: Application) {
     }
 
     fun testRelay(): Boolean = door.open(settings.relaySeconds)
+
+    /**
+     * Factory reset of the terminal app (not of Android): forgets every person, face, log, snapshot and setting,
+     * the gateway connection and the PIN included, then starts the app again as on its first day.
+     */
+    fun factoryReset() {
+        scope.launch(Dispatchers.IO) {
+            sync.stop()
+            runCatching { engine.clearAll() }
+            db.clearEverything(); photos.clearPeople(); photos.clearSnapshots(); settings.clearAll()
+            delay(300)
+            restartApp()
+        }
+    }
     fun applyBrightness() { _brightness.value = settings.brightness }
     fun applyKiosk() { _lock.value = settings.lockToApp; device.applyKiosk(settings.lockToApp) }
     fun applyBoot() { device.setStartAtBoot(settings.startAtBoot) }
@@ -363,5 +389,9 @@ class TerminalCore(val app: Application) {
         /** Per-person messages the gateway service sends when users change; each burst leads to one users sync. */
         val PERSON_PUSH = setOf("create_person", "merge_face", "delete_face", "assign_user")
         const val PERSON_PUSH_QUIET_MS = 8_000L
+        /** No faces are enrolled: say "Not recognised" after this long, once the person has settled in front of the camera. */
+        const val NO_FACES_REJECT_MS = 800L
+        /** Safety net when the engine gives no answer at all for a face in view. */
+        const val NO_DECISION_REJECT_MS = 3_000L
     }
 }

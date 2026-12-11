@@ -20,6 +20,17 @@ import java.util.concurrent.TimeUnit
 
 /** Camera frames in, decisions out. Detection and matching run on their own threads so the screen stays smooth. */
 class Recognizer(private val engine: FaceEngine, private val settings: Settings, private val rotation: () -> Int, private val listener: Listener) {
+    companion object {
+        /** Attempts the engine makes on one face before it gives up (RECOGNITION_RETRY_EXPIRED). */
+        const val RETRY_COUNT = 5
+        /** Least time between two recognition attempts. */
+        const val ATTEMPT_EVERY_MS = 300L
+        /** Clear misses in a row, with the person live, that make a face "Not recognised" before the engine gives up. */
+        const val CLEAR_MISSES = 3
+        /** A score this far below the match threshold is a clear miss, not a near one. */
+        const val CLEAR_MISS_MARGIN = 15f
+    }
+
     interface Listener {
         fun onFaces(count: Int)
         fun onMatch(tokenHex: String, score: Float, trackId: Long)
@@ -77,7 +88,7 @@ class Recognizer(private val engine: FaceEngine, private val settings: Settings,
                 if (count > 0) keepSnapshot(buf, frameW, frameH, rot)
                 frameBusy = false
                 listener.onFaces(count)
-                if (det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > 500) {
+                if (det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > ATTEMPT_EVERY_MS) {
                     val opts = arrayOfNulls<FacePassTrackOptions>(det.images.size)
                     for (i in det.images.indices) {
                         opts[i] = FacePassTrackOptions(det.images[i].trackId, settings.matchThreshold.toFloat(),
@@ -128,6 +139,25 @@ class Recognizer(private val engine: FaceEngine, private val settings: Settings,
 
     private data class Quad(val a: ByteArray, val w: Int, val h: Int, val r: Int)
 
+    // clear misses per face track; only the match thread uses it
+    private val misses = HashMap<Long, Int>()
+
+    /**
+     * An attempt the engine will retry. A stranger scores far below the threshold every time, so after [CLEAR_MISSES]
+     * such attempts the face is reported now instead of after every retry. If the engine matches the face later,
+     * onMatch still opens the door.
+     */
+    private fun retried(r: mcv.facepass.types.FacePassRecognitionResult) {
+        val d = r.detail ?: return
+        val live = !settings.liveness || d.livenessScore >= d.livenessThreshold
+        val clearMiss = live && d.searchScore > 0f && d.searchScore < settings.matchThreshold - CLEAR_MISS_MARGIN
+        if (!clearMiss) { misses.remove(r.trackId); return }
+        val n = (misses[r.trackId] ?: 0) + 1
+        if (misses.size > 50) misses.clear()
+        misses[r.trackId] = n
+        if (n == CLEAR_MISSES) listener.onReject(false, r.trackId)
+    }
+
     private fun matchLoop() {
         while (running) {
             try {
@@ -137,12 +167,16 @@ class Recognizer(private val engine: FaceEngine, private val settings: Settings,
                 for (row in groups) for (r in row ?: continue) {
                     when (r.recognitionState) {
                         FacePassRecognitionState.RECOGNITION_PASS -> {
+                            misses.remove(r.trackId)
                             listener.onMatch(hex(r.faceToken), r.detail?.searchScore ?: 0f, r.trackId)
                             // let the same person be recognised again a moment later
                             timer.schedule({ runCatching { engine.handler?.setMessage(r.trackId, 0) } }, 2, TimeUnit.SECONDS)
                         }
-                        FacePassRecognitionState.RECOGNITION_RETRY_EXPIRED ->
-                            listener.onReject(r.livenessErrorCode == FacePassLivenessErrorCode.LIVENESS_UNPASS_ERROR_CODE, r.trackId)
+                        FacePassRecognitionState.RECOGNITION_RETRY -> retried(r)
+                        FacePassRecognitionState.RECOGNITION_RETRY_EXPIRED -> {
+                            val early = (misses.remove(r.trackId) ?: 0) >= CLEAR_MISSES
+                            if (!early) listener.onReject(r.livenessErrorCode == FacePassLivenessErrorCode.LIVENESS_UNPASS_ERROR_CODE, r.trackId)
+                        }
                         else -> {}
                     }
                 }

@@ -1,4 +1,4 @@
-// Generated from docs/ui-sketch.html. Do not edit by hand.
+// Icon paths copied from docs/ui-sketch.html. Keep the two in step when an icon changes.
 package com.diba.gateway.terminal.ui
 
 object Svg {
@@ -32,6 +32,7 @@ object Svg {
         "door" to """M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18 M13.7,12a0.8,0.8 0 1 0 1.6,0a0.8,0.8 0 1 0 -1.6,0""",
         "recog" to """M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3 M9 9.500v.5M15 9.500v.5M9.500 15a3.500 3.500 0 0 0 5 0""",
         "disp" to """M5,4H19a2,2 0 0 1 2,2V14a2,2 0 0 1 -2,2H5a2,2 0 0 1 -2,-2V6a2,2 0 0 1 2,-2Z M8 20h8M12 16v4""",
-        "dev" to """M8,2.5H16a2,2 0 0 1 2,2V19.5a2,2 0 0 1 -2,2H8a2,2 0 0 1 -2,-2V4.5a2,2 0 0 1 2,-2Z M10.500 18.500h3"""
+        "gen" to """M8,2.5H16a2,2 0 0 1 2,2V19.5a2,2 0 0 1 -2,2H8a2,2 0 0 1 -2,-2V4.5a2,2 0 0 1 2,-2Z M10.500 18.500h3""",
+        "sys" to """M9,12a3,3 0 1 0 6,0a3,3 0 1 0 -6,0 M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1l2.1-2.1M17 7l2.1-2.1"""
     )
 }
