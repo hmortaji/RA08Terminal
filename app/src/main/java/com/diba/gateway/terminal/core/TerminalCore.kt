@@ -224,7 +224,7 @@ class TerminalCore(val app: Application) {
         while (true) {
             delay(250)
             val now = System.currentTimeMillis()
-            if (!lightTest) synchronized(dark) { dark.tick(now); leds.set(Leds.Color.WHITE, whiteWanted(now)) }
+            if (!lightTest) synchronized(dark) { dark.tick(now); leds.set(Leds.Color.WHITE, whiteOutput(now)) }
             when (val s = _scan.value) {
                 is ScanUi.Granted -> if (now - s.at > (s.seconds * 1000L + 1500)) _scan.value = ScanUi.Idle
                 is ScanUi.Denied -> if (now - s.at > 3500) _scan.value = ScanUi.Idle
@@ -252,10 +252,23 @@ class TerminalCore(val app: Application) {
     }
 
     // ---------------------------------------------------------------- lights
+    /**
+     * Green or red for a result. The white light is put out while either shows, since green or red next to it is
+     * hard to see, and comes back when the result card goes: white off before the colour, colour off before white.
+     */
     private fun showStatusLight(s: ScanUi) {
         if (lightTest) return
-        leds.status(if (!settings.statusLights) null else when (s) { is ScanUi.Granted -> true; is ScanUi.Denied -> false; else -> null })
+        val status = statusFor(s)
+        if (status != null) leds.set(Leds.Color.WHITE, false)
+        leds.status(status)
+        if (status == null) leds.set(Leds.Color.WHITE, synchronized(dark) { whiteOutput(System.currentTimeMillis()) })
     }
+
+    private fun statusFor(s: ScanUi): Boolean? =
+        if (!settings.statusLights) null else when (s) { is ScanUi.Granted -> true; is ScanUi.Denied -> false; else -> null }
+
+    /** What the white light should show now: on when wanted, but off while green or red is showing. */
+    private fun whiteOutput(now: Long): Boolean = whiteWanted(now) && statusFor(_scan.value) == null
 
     /** Measures the camera picture about four times a second and switches the white light when the room is dark. */
     private fun measureLight(data: ByteArray, w: Int, h: Int) {
@@ -269,7 +282,7 @@ class TerminalCore(val app: Application) {
             dark.darkLevel = settings.darkLevel
             dark.sample(level, now, busy)
             _lightLevel.value = dark.roomLevel
-            whiteWanted(now)
+            whiteOutput(now)
         }
         leds.set(Leds.Color.WHITE, on)
     }
@@ -288,7 +301,7 @@ class TerminalCore(val app: Application) {
     fun applyLights() {
         val now = System.currentTimeMillis()
         synchronized(dark) { dark.darkLevel = settings.darkLevel; if (!settings.whiteLight) dark.reset(now) }
-        leds.set(Leds.Color.WHITE, synchronized(dark) { whiteWanted(now) })
+        leds.set(Leds.Color.WHITE, synchronized(dark) { whiteOutput(now) })
         showStatusLight(_scan.value)
     }
 
@@ -305,7 +318,7 @@ class TerminalCore(val app: Application) {
             }
         } finally {
             lightTest = false
-            synchronized(dark) { if (whiteWanted(System.currentTimeMillis())) leds.set(Leds.Color.WHITE, true, force = true) }
+            synchronized(dark) { if (whiteOutput(System.currentTimeMillis())) leds.set(Leds.Color.WHITE, true, force = true) }
             showStatusLight(_scan.value)
         }
         return refused

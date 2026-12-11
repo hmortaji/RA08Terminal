@@ -672,7 +672,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
   var caps={
     loading:'Shown at power on, with the startup sound (it can be switched off under Display, Sounds). Each check ticks off as it completes. A slow gateway does not hold up the door.',
     saver:'Near-black to protect the panel. The Diba logo and clock move to a new random place every 5 seconds. The gateway link stays visible top left. Any touch or a face wakes the terminal.',
-    scan:'Live camera with an oval guide. The date sits above the clock. A green dot shows the gateway link is up (Reconnecting and Offline are spelled out), and the Wi-Fi icon in front of the date shows the internet; pick Off under Internet to see it struck through. The card at the bottom is the decision, and the lights above the screen repeat it: green for granted, red for anything else. Pick Dark under Room light to see the white light. The gear is hidden on the real device.',
+    scan:'Live camera with an oval guide. The date sits above the clock. A green dot shows the gateway link is up (Reconnecting and Offline are spelled out), and the Wi-Fi icon in front of the date shows the internet; pick Off under Internet to see it struck through. The card at the bottom is the decision, and the lights above the screen repeat it: green for granted, red for anything else. Pick Dark under Room light to see the white light; it goes out while green or red shows. The gear is hidden on the real device.',
     settings:'Hub and spoke. The hub shows a large button per section with its current state. Each button opens its own page with a back arrow to the hub.'
   };
 
@@ -837,7 +837,9 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
     var st=$('#l-status').getAttribute('aria-checked')==='true', wh=$('#l-white').getAttribute('aria-checked')==='true';
     var awake=current==='scan'||current==='settings';
     var level=room==='dark'?18:112, dark=level<+$('#l-dark').value;
-    ledSet(st&&current==='scan'&&lastScan==='ok', st&&current==='scan'&&['bad','hours','live'].indexOf(lastScan)>=0, wh&&dark&&awake);
+    var g=st&&current==='scan'&&lastScan==='ok', r=st&&current==='scan'&&['bad','hours','live'].indexOf(lastScan)>=0;
+    /* white goes out while green or red shows, so the colour is easy to see */
+    ledSet(g, r, wh&&dark&&awake&&!g&&!r);
   }
   function setScan(s){
     clearTimers();
