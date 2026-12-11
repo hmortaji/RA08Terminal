@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.diba.gateway.terminal.core.SaverBackground
 import com.diba.gateway.terminal.core.TerminalCore
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -67,13 +68,14 @@ private const val MOVE_EVERY_MS = 5000L
 /**
  * Near black, with the logo and clock moved to a new random place every 5 seconds so no pixel stays lit.
  * They fade out, move and fade back in, and always stay clear of the status row and the hint at the bottom.
- * The wordmark is as wide as the clock.
+ * The wordmark is as wide as the clock. An optional background picture (Display settings) sits behind them, dimmed.
  */
 @Composable
 fun SaverScreen(core: TerminalCore) {
     val link by core.link.collectAsState()
     val latency by core.latency.collectAsState()
     val info by core.sync.info.collectAsState()
+    val bg by core.saverBackground.state.collectAsState()
     val (time, date) = rememberClock()
     val t = rememberInfiniteTransition(label = "saver")
     val breathe by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(2000), RepeatMode.Reverse), label = "breathe")
@@ -83,6 +85,10 @@ fun SaverScreen(core: TerminalCore) {
         val area = with(density) { IntSize(maxWidth.roundToPx(), maxHeight.roundToPx()) }
         val top = with(density) { 56.dp.roundToPx() }      // below the status row
         val bottom = with(density) { 72.dp.roundToPx() }   // above "Step in front of the camera"
+        (bg as? SaverBackground.State.Ready)?.let { ready ->
+            StoredPicture(core.photos, { ready.file }, ready.version, 1280, Modifier.fillMaxSize()) {}
+            Box(Modifier.fillMaxSize().background(Color(0x8C030709)))
+        }
         var block by remember { mutableStateOf(IntSize.Zero) }
         var pos by remember { mutableStateOf<IntOffset?>(null) }
         val fade = remember { Animatable(1f) }

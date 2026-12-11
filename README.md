@@ -42,8 +42,10 @@ The whole UI scales to the short side of the screen, so it looks the same on the
 
 ## Notes
 - The face engine only runs on arm64. On an x86 emulator the UI works and the engine reports it is unavailable.
-- The debug build has a hook for previewing result cards: `adb shell am broadcast -a com.diba.gateway.terminal.DEBUG_SCAN --es state ok|bad|hours|live -n com.diba.gateway.terminal/.DebugReceiver`. It never opens the door.
+- The debug build has a hook for previewing result cards: `adb shell am broadcast -a com.diba.gateway.terminal.DEBUG_SCAN --es state ok|bad|hours|expired|notyet|inactive|live|remote -n com.diba.gateway.terminal/.DebugReceiver`. It never opens the door. Each state also speaks its voice line when voice and that message are on.
 - Settings, Device, Android system opens the Android settings app (all settings, Wi-Fi, network, date and time, display, language, sound). The navigation bar comes back while you are there and hides again when you return.
+- Settings, Voice speaks a short line after each decision through Android's text-to-speech: access granted, not recognised, outside hours, access ended, not started, not allowed, live check failed and door opened remotely. Each message has its own switch and editable text in English and Arabic, with `{name}`, `{door}` and `{time}` filled in. `{name}` is left out when "Show name when access is granted" is off. Female or male voice depends on the voices installed on the board; if the chosen one is missing, the engine's default voice is used and the Voice page says so.
+- Settings, Display, Background image URL puts a picture behind the screensaver clock (empty by default: plain black). It is downloaded once, scaled to 1280 px and kept on the terminal, so it still shows while offline. A failed download is tried again every 5 minutes.
 - Exit button, tamper and Wiegand output are saved as settings but not wired, until the manufacturer gives the pin map.
 - User photos (a small copy for the screens) and a face snapshot for each access event are kept in the app's files folder. Log entries and their snapshots are deleted after the number of days set under Logs, Keep logs (30 by default), whether or not they were uploaded.
 - The signing key `app/terminal.jks` is a test key. Make a proper one before shipping.

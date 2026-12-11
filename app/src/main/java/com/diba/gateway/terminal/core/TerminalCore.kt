@@ -12,8 +12,10 @@ import com.diba.gateway.terminal.data.ScanUi
 import com.diba.gateway.terminal.data.Screen
 import com.diba.gateway.terminal.data.Settings
 import com.diba.gateway.terminal.data.StepState
+import com.diba.gateway.terminal.data.VoiceEvent
 import com.diba.gateway.terminal.device.DeviceInfo
 import com.diba.gateway.terminal.device.Door
+import com.diba.gateway.terminal.device.Voice
 import com.diba.gateway.terminal.face.CameraSource
 import com.diba.gateway.terminal.face.FaceEngine
 import com.diba.gateway.terminal.face.Recognizer
@@ -45,6 +47,8 @@ class TerminalCore(val app: Application) {
     val engine = FaceEngine(app, settings)
     val api = GatewayApi(settings, device)
     val photos = PhotoStore(app)
+    val voice = Voice(app, settings)
+    val saverBackground = SaverBackground(app, settings)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val sync: SyncManager = SyncManager(settings, db, engine, api, device, photos, { type, args -> command(type, args) }, { iot.restart() })
@@ -117,6 +121,7 @@ class TerminalCore(val app: Application) {
     private suspend fun runBoot() {
         try {
             device.applyKiosk(settings.lockToApp)
+            saverBackground.start(scope)
             step(0, StepState.RUNNING)
             val start = engine.start()
             if (start.started) {
@@ -230,6 +235,7 @@ class TerminalCore(val app: Application) {
                 val opened = door.open(settings.relaySeconds)
                 lastGrantAt = now
                 _scan.value = ScanUi.Granted(person.name, score.toInt(), settings.relaySeconds, now, settings.showName, person.personId)
+                voice.say(VoiceEvent.GRANTED, person.name, person.personId)
                 logEvent("face_granted", person.personId, person.name, score, null, opened)
             }
             else -> {
@@ -240,6 +246,7 @@ class TerminalCore(val app: Application) {
                     else -> "Access not allowed" to "inactive"
                 }
                 deny(title, if (settings.showName) person.name else "Please see reception", true, "face_denied", person.personId, person.name, score, reason)
+                voice.say(VoiceEvent.forVerdict(v), person.name, person.personId)
             }
         }
     }
@@ -250,6 +257,7 @@ class TerminalCore(val app: Application) {
         decided = true
         if (liveness) deny("Look at the camera", "Face the screen directly, without a photo or phone", true, "face_denied", null, "Live check failed", 0f, "liveness_failed")
         else deny("Not recognised", "Ask reception to add or update your photo", false, "face_denied", null, "Unknown face", 0f, "unknown_face")
+        voice.say(if (liveness) VoiceEvent.LIVENESS else VoiceEvent.UNKNOWN)
     }
 
     private fun deny(title: String, detail: String, warning: Boolean, type: String, personId: String?, who: String, score: Float, reason: String) {
@@ -308,6 +316,7 @@ class TerminalCore(val app: Application) {
     private fun command(type: String, args: JSONObject): Pair<Boolean, String> = when (type) {
         "open_door" -> {
             val ok = door.open(args.optInt("durationSeconds", settings.relaySeconds))
+            if (ok) voice.say(VoiceEvent.REMOTE_OPEN)
             val id = UUID.randomUUID().toString()
             db.addLog("sys", "Remote command", "Open door by admin")
             db.addLog("ok", "Admin", "Door opened from the gateway", id,
