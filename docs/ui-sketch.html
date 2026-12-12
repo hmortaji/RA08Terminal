@@ -158,7 +158,7 @@ section h2{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var
 #v-scan{background:#000}
 .cam{position:absolute;inset:0;background:radial-gradient(60% 45% at 50% 50%,#2b4a55 0%,#142a32 55%,#0a1519 100%);overflow:hidden}
 #v-scan{--mesh:#2ab4ee}#v-scan.ok{--mesh:#4fd6a4}#v-scan.bad{--mesh:#f0705f}#v-scan.warn{--mesh:#f3b64e}
-.figure{position:absolute;left:20px;top:calc(50% - 220px);width:360px;height:520px;transform-origin:50% 92%;animation:sway 7s ease-in-out infinite}
+.figure{position:absolute;left:20px;top:calc(50% - 266px);width:360px;height:520px;transform-origin:50% 92%;animation:sway 7s ease-in-out infinite}
 @keyframes sway{50%{transform:rotate(1.3deg) translateX(4px)}}
 .figure svg{position:absolute;inset:0;width:100%;height:100%}
 .figure .ill{filter:saturate(.8) brightness(.78) blur(.5px)}
@@ -167,27 +167,27 @@ section h2{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var
 @keyframes tw{50%{opacity:.2}}
 #v-scan.bad .figure{animation:sway 7s ease-in-out infinite,nope .45s 1}
 @keyframes nope{20%{translate:-7px 0}60%{translate:7px 0}}
-.brk{position:absolute;left:76.5px;top:calc(50% - 153.5px);width:247px;height:307px;z-index:2;animation:lock 2.8s ease-in-out infinite}
+.brk{position:absolute;left:76.5px;top:calc(50% - 199.5px);width:247px;height:307px;z-index:2;animation:lock 2.8s ease-in-out infinite}
 .brk path{fill:none;stroke:var(--mesh);stroke-width:3.1;stroke-linecap:round;stroke-linejoin:round;transition:stroke .25s}
 @keyframes lock{0%{transform:scale(1.22);opacity:0}30%{opacity:1}60%,100%{transform:scale(1);opacity:1}}
 #v-scan.ok .brk,#v-scan.bad .brk,#v-scan.warn .brk{animation:none;transform:none;opacity:1}
-.ripple{position:absolute;left:50%;top:calc(50% - 192.5px);width:307px;height:385px;margin-left:-153.5px;border-radius:50%;border:3px solid var(--mesh);opacity:0;z-index:2;pointer-events:none}
+.ripple{position:absolute;left:50%;top:calc(50% - 238.5px);width:307px;height:385px;margin-left:-153.5px;border-radius:50%;border:3px solid var(--mesh);opacity:0;z-index:2;pointer-events:none}
 .ripple.go{animation:ripple .9s ease-out}
 @keyframes ripple{from{transform:scale(1);opacity:.9}to{transform:scale(1.4);opacity:0}}
-.burst{position:absolute;left:50%;top:50%;z-index:3;pointer-events:none}
+.burst{position:absolute;left:50%;top:calc(50% - 46px);z-index:3;pointer-events:none}
 .burst i{position:absolute;width:8px;height:8px;margin:-4px;border-radius:50%;background:var(--d-ok);opacity:0}
 .burst.go i{animation:fly .9s ease-out forwards}
 @keyframes fly{0%{opacity:1;transform:translate(0,0) scale(1)}100%{opacity:0;transform:translate(calc(cos(var(--a))*175px),calc(sin(var(--a))*215px)) scale(.3)}}
 .beam{position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(42,180,238,.07) 50%,transparent 65%);animation:beam 6s ease-in-out infinite;z-index:1}
 @keyframes beam{0%{transform:translateX(-60%)}100%{transform:translateX(60%)}}
 .cam:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px)}
-.oval{position:absolute;left:50%;top:calc(50% - 192.5px);width:307px;height:385px;transform:translateX(-50%);border-radius:50%;border:3px solid rgba(255,255,255,.55);
+.oval{position:absolute;left:50%;top:calc(50% - 238.5px);width:307px;height:385px;transform:translateX(-50%);border-radius:50%;border:3px solid rgba(255,255,255,.55);
   box-shadow:0 0 0 999px rgba(4,10,13,.52);transition:border-color .25s,box-shadow .25s;z-index:2}
 .oval:before{content:"";position:absolute;left:10%;right:10%;height:2px;top:8%;background:linear-gradient(90deg,transparent,var(--d-brand),transparent);animation:sweep 2.2s ease-in-out infinite;opacity:.9}
 @keyframes sweep{50%{top:90%}}
 .oval.ok{border-color:var(--d-ok)}.oval.bad{border-color:var(--d-bad)}.oval.warn{border-color:var(--d-warn)}.oval.scan{border-color:rgba(42,180,238,.28)}
 .oval.ok:before,.oval.bad:before,.oval.warn:before{display:none}
-.scan-prog{position:absolute;left:50%;top:calc(50% - 192.5px);width:307px;height:385px;transform:translateX(-50%) rotate(0deg);z-index:3;pointer-events:none;opacity:0;transition:opacity .2s}
+.scan-prog{position:absolute;left:50%;top:calc(50% - 238.5px);width:307px;height:385px;transform:translateX(-50%) rotate(0deg);z-index:3;pointer-events:none;opacity:0;transition:opacity .2s}
 .scan-prog.on{opacity:1}
 .scan-prog ellipse{fill:none;stroke:var(--d-brand);stroke-width:4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .12s linear,stroke .2s}
 .topgrad{position:absolute;left:0;right:0;top:0;height:120px;background:linear-gradient(#000a,transparent);z-index:2}
