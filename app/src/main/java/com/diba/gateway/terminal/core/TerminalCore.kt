@@ -375,7 +375,9 @@ class TerminalCore(val app: Application) {
             return
         }
         repeat.record(person.personId, now)
-        when (val v = Rules.check(person, db.rules(), now)) {
+        // before the terminal has ever fetched the rules it cannot tell a missing rule from one not sent yet
+        val access = if (settings.rulesLoadedAt > 0) person else person.copy(ruleIds = emptyList())
+        when (val v = Rules.check(access, db.rules(), now)) {
             Rules.Verdict.ALLOWED -> {
                 val opened = door.open(settings.relaySeconds)
                 lastGrantAt = now
@@ -389,6 +391,7 @@ class TerminalCore(val app: Application) {
                     Rules.Verdict.OUTSIDE_HOURS -> Triple("Outside your hours", if (named) "${person.name} \u00b7 outside your allowed hours" else "Access outside scheduled hours", "outside_schedule")
                     Rules.Verdict.EXPIRED -> Triple("Access has ended", if (named) "${person.name} \u00b7 please see reception" else "Please see reception", "expired")
                     Rules.Verdict.NOT_YET_VALID -> Triple("Access has not started", if (named) "${person.name} \u00b7 please see reception" else "Please see reception", "not_yet_valid")
+                    Rules.Verdict.NO_RULE -> Triple("Access not allowed", if (named) "${person.name} \u00b7 no access rule for this door" else "No access rule for this door", "no_rule")
                     else -> Triple("Access revoked", if (named) "${person.name} \u00b7 contact security" else "Access is disabled or revoked \u00b7 contact security", "inactive")
                 }
                 deny(title, detail, v != Rules.Verdict.INACTIVE, "face_denied", person.personId, person.name, score, reason, VoiceEvent.forVerdict(v), person.name)
@@ -434,6 +437,8 @@ class TerminalCore(val app: Application) {
                 Log.i("Core", "${c.name}: door ${if (ok) "opened" else "did not open"}")
             }
             "sync_users" -> { db.addLog("sys", "Remote command", "Sync users"); sync.syncUsers() }
+            // a rule was edited: only the rules are fetched again, the users keep pointing at them by id
+            "access_rules_changed" -> { db.addLog("sys", "Remote command", "Access rules changed"); sync.syncRules() }
             "delete_person" -> {
                 val ids = IotHub.sns(c.data).mapNotNull(IotHub::userIdFromSn).toSet()
                 val n = if (ids.isEmpty()) 0 else sync.removePeople(ids)

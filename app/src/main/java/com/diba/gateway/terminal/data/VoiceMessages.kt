@@ -32,7 +32,7 @@ enum class VoiceEvent(val key: String, val title: String, val why: String, val e
             Rules.Verdict.OUTSIDE_HOURS -> OUTSIDE_HOURS
             Rules.Verdict.EXPIRED -> EXPIRED
             Rules.Verdict.NOT_YET_VALID -> NOT_YET_VALID
-            Rules.Verdict.INACTIVE -> INACTIVE
+            Rules.Verdict.INACTIVE, Rules.Verdict.NO_RULE -> INACTIVE
         }
     }
 }

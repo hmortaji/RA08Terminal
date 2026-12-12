@@ -6,6 +6,7 @@ import com.diba.gateway.terminal.data.Db
 import com.diba.gateway.terminal.data.LinkState
 import com.diba.gateway.terminal.data.PersonAccess
 import com.diba.gateway.terminal.data.PhotoStore
+import com.diba.gateway.terminal.data.Rules
 import com.diba.gateway.terminal.data.Settings
 import com.diba.gateway.terminal.device.DeviceInfo
 import com.diba.gateway.terminal.face.Enrol
@@ -77,6 +78,9 @@ class SyncManager(
     /** Fetches the users on the next cycle, which starts now. Until it succeeds, every cycle tries again. */
     fun syncUsers() { usersWanted = true; trigger.trySend(Unit) }
 
+    /** Fetches the access rules on the next cycle, which starts now (access_rules_changed from the cloud). */
+    fun syncRules() { rulesWanted = true; trigger.trySend(Unit) }
+
     /** Fetches the configuration (and with it the secret key) again on the next cycle, which starts now. */
     fun reloadConfiguration() { configLoaded = false; trigger.trySend(Unit) }
     fun stop() { job?.cancel() }
@@ -109,6 +113,10 @@ class SyncManager(
     private var lastPurge = 0L
     @Volatile private var configLoaded = false
     @Volatile private var usersWanted = true   // true at start, so the users are fetched once when the app starts
+    @Volatile private var rulesWanted = true   // likewise for the access rules; also after every users fetch
+    private var rulesFetchedAt = 0L
+    private var rulesFailedAt = 0L
+    private var usersForRulesAt = 0L
     private val peopleLock = Any()
 
     /** Deletes log rows past the retention setting, with their snapshots. At most once an hour. */
@@ -142,6 +150,7 @@ class SyncManager(
                 _latency.value = (System.currentTimeMillis() - t0).toInt()
                 failures = 0; _link.value = LinkState.ONLINE; _message.value = ""
                 applyUsers(users)
+                rulesWanted = true
             }
         } catch (e: HttpFailure) {
             failures++; _message.value = e.message ?: ""
@@ -152,6 +161,8 @@ class SyncManager(
             _link.value = if (failures >= 3) LinkState.OFFLINE else LinkState.RECONNECTING
             return
         }
+
+        runCatching { syncRulesIfDue() }.onFailure { Log.i("Sync", "access rules: $it") }
 
         // These endpoints are still proposals (docs/GATEWAY_ENDPOINTS_SPEC.md). Until the gateway has them,
         // their failures are only logged and do not mark the terminal offline.
@@ -167,6 +178,29 @@ class SyncManager(
         runCatching { reportEnrolments() }.onFailure { Log.i("Sync", "enrolment results: $it") }
         runCatching { uploadEvents() }.onFailure { Log.i("Sync", "events: $it") }
         runCatching { fetchMissingPortraits() }.onFailure { Log.i("Sync", "portraits: $it") }
+    }
+
+    /**
+     * Fetches the access rules when asked, once a day, and 5 minutes after a failure. A failure leaves the stored
+     * rules in place and does not mark the terminal offline. Users name rules by id, so a rule edit needs only this.
+     */
+    private fun syncRulesIfDue() {
+        val now = System.currentTimeMillis()
+        val due = rulesWanted || now - rulesFetchedAt > 86_400_000L
+        if (!due || now - rulesFailedAt < 300_000L) return
+        rulesWanted = false
+        val list = try { api.accessRules() } catch (e: Exception) {
+            if (rulesFailedAt == 0L) db.addLog("sys", "Access rules not fetched", e.message ?: e.javaClass.simpleName)
+            rulesWanted = true; rulesFailedAt = now
+            throw e
+        }
+        val parsed = list.mapNotNull { o -> runCatching { Rules.parseRule(o) }.getOrNull()?.let { it.id to o } }
+        db.replaceRules(parsed)
+        rulesFetchedAt = now; rulesFailedAt = 0L; settings.rulesLoadedAt = now
+        db.addLog("sys", "Access rules fetched", "${parsed.size} rules")
+        // a person names a rule this gateway did not send: the users list is older than the rules, so fetch it again
+        val ids = parsed.map { it.first }.toSet()
+        if (db.ruleIdsInUse().any { it !in ids } && now - usersForRulesAt > 300_000L) { usersForRulesAt = now; usersWanted = true; trigger.trySend(Unit) }
     }
 
     /** People enrolled before photos were kept for display get their photo downloaded once, a few per cycle. */
@@ -186,8 +220,8 @@ class SyncManager(
         val keep = HashSet<String>()
         for (u in users) {
             keep.add(u.personId)
-            // keep any time rules already stored for this person; the users list does not carry rules
-            val rules = db.person(u.personId)?.ruleIds ?: emptyList()
+            // the person follows one rule on this gateway, named by id; the rule itself comes from the access-rules call
+            val rules = listOfNotNull(u.accessRuleId)
             db.upsertPerson(PersonAccess(u.personId, u.name, u.status, u.validFrom, u.validTo, rules))
             val photoIds = u.photos.map { it.photoId }.toSet()
             for (ph in u.photos) db.putPhoto(ph.photoId, u.personId, ph.version, ph.uri, null)?.let(engine::remove)

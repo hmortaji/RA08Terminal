@@ -117,6 +117,8 @@ class Settings(private val ctx: Context) {
     var featureVersion: String get() = s("featureVersion", ""); set(v) = put("featureVersion", v)
     var syncCursor: String get() = s("syncCursor", ""); set(v) = put("syncCursor", v)
     var lastSyncAt: Long get() = p.getLong("lastSyncAt", 0L); set(v) = put("lastSyncAt", v)
+    /** Set after the first successful access-rules fetch. Until then rules are not enforced (a gateway without the endpoint). */
+    var rulesLoadedAt: Long get() = p.getLong("rulesLoadedAt", 0L); set(v) = put("rulesLoadedAt", v)
 
     /** Gateway ID entered and server known. */
     val isConfigured: Boolean get() = gatewayId.isNotBlank() && serverUrl.isNotBlank()

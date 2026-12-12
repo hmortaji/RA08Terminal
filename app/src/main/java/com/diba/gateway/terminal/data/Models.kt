@@ -20,12 +20,18 @@ sealed class ScanUi {
 data class PersonRow(val personId: String, val name: String, val detail: String, val status: String, val reason: String)
 data class LogRow(val id: Long, val ts: Long, val kind: String, val title: String, val detail: String, val snapshot: String? = null)
 
-data class Rule(
-    val ruleId: String,
-    val days: Set<java.time.DayOfWeek>,
-    val from: java.time.LocalTime,
-    val to: java.time.LocalTime,
-    val timezone: String
+/** An access rule as the gateway sends it. [weekly] null means any time; a day missing from it is closed. */
+data class AccessRule(
+    val id: String,
+    val name: String,
+    val enabled: Boolean,
+    val deleted: Boolean,
+    val activeFrom: Long?,
+    val activeTo: Long?,
+    val timezone: String,
+    val weekly: Map<java.time.DayOfWeek, Pair<java.time.LocalTime, java.time.LocalTime>>?,
+    /** (instant of the day in ms, allow) */
+    val dateOverrides: List<Pair<Long, Boolean>>
 )
 
 data class PersonAccess(val personId: String, val name: String, val status: String, val validFrom: String?, val validTo: String?, val ruleIds: List<String>)

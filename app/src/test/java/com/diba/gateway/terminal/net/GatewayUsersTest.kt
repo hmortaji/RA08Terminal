@@ -40,4 +40,12 @@ class GatewayUsersTest {
     }
 
     @Test(expected = IllegalStateException::class) fun unknownShapeFails() { GatewayUsers.parse("""{"message":"ok"}""") }
+
+    @Test fun ruleIdAndPaging() {
+        val p = GatewayUsers.parsePage("""{"totalCount":3,"page":1,"pageSize":2,"users":[{"userId":"a","effectiveAccessRuleId":"r1"},{"userId":"b","effectiveAccessRuleId":null}]}""")
+        assertEquals(3, p.totalCount)
+        assertEquals("r1", p.users[0].accessRuleId)
+        assertEquals(null, p.users[1].accessRuleId)
+        assertEquals(null, GatewayUsers.parsePage("""[{"id":"a"}]""").totalCount)
+    }
 }

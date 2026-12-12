@@ -11,9 +11,14 @@ import org.json.JSONTokener
  */
 object GatewayUsers {
     data class Photo(val photoId: String, val uri: String, val version: String)
-    data class User(val personId: String, val name: String, val status: String, val validFrom: String?, val validTo: String?, val photos: List<Photo>)
+    /** [accessRuleId]: the rule this person follows on this gateway (effectiveAccessRuleId); null = any time. */
+    data class User(val personId: String, val name: String, val status: String, val validFrom: String?, val validTo: String?, val photos: List<Photo>, val accessRuleId: String? = null)
+    /** One page of the users call. [totalCount] is null when the gateway does not send it (then the list is complete). */
+    data class Page(val users: List<User>, val totalCount: Int?)
 
-    fun parse(text: String): List<User> {
+    fun parse(text: String): List<User> = parsePage(text).users
+
+    fun parsePage(text: String): Page {
         if (text.isBlank()) throw IllegalStateException("Users response is empty")
         val root = JSONTokener(text).nextValue()
         val arr = when (root) {
@@ -26,7 +31,8 @@ object GatewayUsers {
                 ?: throw IllegalStateException("Users response has no list (keys: ${root.keys().asSequence().joinToString()})")
             else -> throw IllegalStateException("Users response is not JSON list or object")
         }
-        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::user) }
+        val total = (root as? JSONObject)?.let { if (it.has("totalCount") && !it.isNull("totalCount")) it.optInt("totalCount") else null }
+        return Page((0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(::user) }, total)
     }
 
     private fun JSONObject.str(vararg keys: String): String? =
@@ -44,7 +50,8 @@ object GatewayUsers {
             o.has("enabled") && !o.isNull("enabled") -> if (o.optBoolean("enabled", true)) "active" else "suspended"
             else -> o.str("status")?.lowercase() ?: "active"
         }
-        return User(id, name, status, o.str("validFrom", "startDate"), o.str("validTo", "endDate", "expiryDate"), photos(o, id))
+        return User(id, name, status, o.str("validFrom", "startDate"), o.str("validTo", "endDate", "expiryDate"), photos(o, id),
+            o.str("effectiveAccessRuleId", "accessRuleId"))
     }
 
     private fun photos(o: JSONObject, personId: String): List<Photo> {

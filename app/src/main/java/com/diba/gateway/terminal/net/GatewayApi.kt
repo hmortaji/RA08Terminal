@@ -72,9 +72,36 @@ class GatewayApi(private val settings: Settings, private val device: DeviceInfo)
         call("POST", "${settings.serverUrl}$base/commands/${q(id)}/ack", JSONObject().put("status", if (ok) "done" else "failed").put("message", message))
     }
 
-    /** Full list of users for this gateway. Called right after the configuration call. */
-    fun users(): List<GatewayUsers.User> =
-        GatewayUsers.parse(call("GET", "${settings.serverUrl}/api/gateway/edge/users?gatewayId=${q(settings.gatewayId)}"))
+    /**
+     * Full list of users for this gateway, read page by page. A gateway that does not page answers the whole
+     * list at once with no totalCount, which ends the loop after the first call.
+     */
+    fun users(pageSize: Int = 1000): List<GatewayUsers.User> {
+        val out = LinkedHashMap<String, GatewayUsers.User>()
+        var page = 1
+        while (page <= 100) {
+            val p = GatewayUsers.parsePage(call("GET",
+                "${settings.serverUrl}/api/gateway/edge/users?gatewayId=${q(settings.gatewayId)}&page=$page&pageSize=$pageSize"))
+            val before = out.size
+            p.users.forEach { out[it.personId] = it }
+            val total = p.totalCount ?: break
+            if (out.size >= total || p.users.isEmpty() || out.size == before) break
+            page++
+        }
+        return out.values.toList()
+    }
+
+    /** The access rules of this gateway (GET /api/gateway/edge/access-rules), as raw JSON objects. */
+    fun accessRules(): List<JSONObject> {
+        val text = call("GET", "${settings.serverUrl}/api/gateway/edge/access-rules?gatewayId=${q(settings.gatewayId)}")
+        val root = org.json.JSONTokener(text).nextValue()
+        val arr = when (root) {
+            is org.json.JSONArray -> root
+            is JSONObject -> root.optJSONArray("accessRules") ?: root.optJSONArray("rules")
+            else -> null
+        } ?: throw IllegalStateException("Access rules response has no list")
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    }
 
     fun postEnrolments(results: List<JSONObject>) {
         call("POST", "${settings.serverUrl}$base/enrolment-results",

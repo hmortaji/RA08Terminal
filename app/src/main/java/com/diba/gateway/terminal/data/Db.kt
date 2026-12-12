@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import org.json.JSONObject
 
 /** Local copy of people, photos, rules and the event log. Everything the door needs works offline from here. */
-class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 2) {
+class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE person(person_id TEXT PRIMARY KEY, name TEXT, status TEXT, valid_from TEXT, valid_to TEXT, rules TEXT)")
         db.execSQL("CREATE TABLE face(photo_id TEXT PRIMARY KEY, person_id TEXT, version TEXT, uri TEXT, uri_expires TEXT, face_token TEXT, status TEXT, reason TEXT, details TEXT, reported INTEGER DEFAULT 0)")
@@ -21,6 +21,8 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 2) {
             db.execSQL("ALTER TABLE log ADD COLUMN snapshot TEXT")
             db.execSQL("CREATE INDEX IF NOT EXISTS log_ts_idx ON log(ts)")
         }
+        // rules now come from the access-rules endpoint in a new format; the next sync fills them again
+        if (o < 3) db.execSQL("DELETE FROM rule")
     }
 
     // ---- people and rules ----
@@ -39,18 +41,32 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 2) {
                 (it.getString(5) ?: "").split(",").filter { s -> s.isNotBlank() })
         }
 
-    @Synchronized fun upsertRule(r: JSONObject) {
-        writableDatabase.insertWithOnConflict("rule", null,
-            ContentValues().apply { put("rule_id", r.getString("ruleId")); put("json", r.toString()) }, SQLiteDatabase.CONFLICT_REPLACE)
+    /** Replaces every stored rule with [rules] (the full list for this gateway), as raw JSON keyed by rule id. */
+    @Synchronized fun replaceRules(rules: List<Pair<String, JSONObject>>) {
+        val w = writableDatabase
+        w.beginTransaction()
+        try {
+            w.execSQL("DELETE FROM rule")
+            for ((id, json) in rules) w.insertWithOnConflict("rule", null,
+                ContentValues().apply { put("rule_id", id); put("json", json.toString()) }, SQLiteDatabase.CONFLICT_REPLACE)
+            w.setTransactionSuccessful()
+        } finally { w.endTransaction() }
+        cachedRules = null
     }
-    @Synchronized fun deleteRule(id: String) { writableDatabase.delete("rule", "rule_id=?", arrayOf(id)) }
-    @Synchronized fun rules(): Map<String, Rule> = HashMap<String, Rule>().also { m ->
+    @Volatile private var cachedRules: Map<String, AccessRule>? = null
+    /** Read on every recognition, so kept in memory until the rules change. */
+    @Synchronized fun rules(): Map<String, AccessRule> = cachedRules ?: HashMap<String, AccessRule>().also { m ->
         readableDatabase.rawQuery("SELECT json FROM rule", null).use { c ->
-            while (c.moveToNext()) runCatching { Rules.parseRule(JSONObject(c.getString(0))) }.getOrNull()?.let { m[it.ruleId] = it }
+            while (c.moveToNext()) runCatching { Rules.parseRule(JSONObject(c.getString(0))) }.getOrNull()?.let { m[it.id] = it }
+        }
+        cachedRules = m
+    }
+    @Synchronized fun ruleIdsInUse(): Set<String> = HashSet<String>().also { s ->
+        readableDatabase.rawQuery("SELECT DISTINCT rules FROM person WHERE rules IS NOT NULL AND rules<>''", null).use {
+            while (it.moveToNext()) it.getString(0).split(',').filter(String::isNotBlank).forEach(s::add)
         }
     }
 
-    // ---- photos / faces ----
     @Synchronized fun face(photoId: String): FaceRow? =
         readableDatabase.rawQuery("SELECT photo_id,person_id,version,uri,face_token,status,reason FROM face WHERE photo_id=?", arrayOf(photoId)).use { if (it.moveToFirst()) faceRow(it) else null }
 
@@ -110,7 +126,7 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 2) {
     @Synchronized fun deletePerson(personId: String) { writableDatabase.delete("person", "person_id=?", arrayOf(personId)) }
     /** Factory reset: every person, face, rule and log row. */
     @Synchronized fun clearEverything() { clearPeople(); writableDatabase.execSQL("DELETE FROM log") }
-    @Synchronized fun clearPeople() { writableDatabase.execSQL("DELETE FROM person"); writableDatabase.execSQL("DELETE FROM face"); writableDatabase.execSQL("DELETE FROM rule") }
+    @Synchronized fun clearPeople() { writableDatabase.execSQL("DELETE FROM person"); writableDatabase.execSQL("DELETE FROM face"); writableDatabase.execSQL("DELETE FROM rule"); cachedRules = null }
 
     /** Person for a face token seen by the camera. */
     @Synchronized fun personByToken(token: String): PersonAccess? {
