@@ -167,11 +167,11 @@ section h2{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var
 @keyframes tw{50%{opacity:.2}}
 #v-scan.bad .figure{animation:sway 7s ease-in-out infinite,nope .45s 1}
 @keyframes nope{20%{translate:-7px 0}60%{translate:7px 0}}
-.brk{position:absolute;left:105px;top:calc(50% - 118px);width:190px;height:236px;z-index:2;animation:lock 2.8s ease-in-out infinite}
-.brk path{fill:none;stroke:var(--mesh);stroke-width:4;stroke-linecap:round;stroke-linejoin:round;transition:stroke .25s}
+.brk{position:absolute;left:76.5px;top:calc(50% - 153.5px);width:247px;height:307px;z-index:2;animation:lock 2.8s ease-in-out infinite}
+.brk path{fill:none;stroke:var(--mesh);stroke-width:3.1;stroke-linecap:round;stroke-linejoin:round;transition:stroke .25s}
 @keyframes lock{0%{transform:scale(1.22);opacity:0}30%{opacity:1}60%,100%{transform:scale(1);opacity:1}}
 #v-scan.ok .brk,#v-scan.bad .brk,#v-scan.warn .brk{animation:none;transform:none;opacity:1}
-.ripple{position:absolute;left:50%;top:calc(50% - 148px);width:236px;height:296px;margin-left:-118px;border-radius:50%;border:3px solid var(--mesh);opacity:0;z-index:2;pointer-events:none}
+.ripple{position:absolute;left:50%;top:calc(50% - 192.5px);width:307px;height:385px;margin-left:-153.5px;border-radius:50%;border:3px solid var(--mesh);opacity:0;z-index:2;pointer-events:none}
 .ripple.go{animation:ripple .9s ease-out}
 @keyframes ripple{from{transform:scale(1);opacity:.9}to{transform:scale(1.4);opacity:0}}
 .burst{position:absolute;left:50%;top:50%;z-index:3;pointer-events:none}
@@ -181,13 +181,13 @@ section h2{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var
 .beam{position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(42,180,238,.07) 50%,transparent 65%);animation:beam 6s ease-in-out infinite;z-index:1}
 @keyframes beam{0%{transform:translateX(-60%)}100%{transform:translateX(60%)}}
 .cam:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px)}
-.oval{position:absolute;left:50%;top:calc(50% - 148px);width:236px;height:296px;transform:translateX(-50%);border-radius:50%;border:3px solid rgba(255,255,255,.55);
+.oval{position:absolute;left:50%;top:calc(50% - 192.5px);width:307px;height:385px;transform:translateX(-50%);border-radius:50%;border:3px solid rgba(255,255,255,.55);
   box-shadow:0 0 0 999px rgba(4,10,13,.52);transition:border-color .25s,box-shadow .25s;z-index:2}
 .oval:before{content:"";position:absolute;left:10%;right:10%;height:2px;top:8%;background:linear-gradient(90deg,transparent,var(--d-brand),transparent);animation:sweep 2.2s ease-in-out infinite;opacity:.9}
 @keyframes sweep{50%{top:90%}}
 .oval.ok{border-color:var(--d-ok)}.oval.bad{border-color:var(--d-bad)}.oval.warn{border-color:var(--d-warn)}.oval.scan{border-color:rgba(42,180,238,.28)}
 .oval.ok:before,.oval.bad:before,.oval.warn:before{display:none}
-.scan-prog{position:absolute;left:50%;top:calc(50% - 148px);width:236px;height:296px;transform:translateX(-50%) rotate(0deg);z-index:3;pointer-events:none;opacity:0;transition:opacity .2s}
+.scan-prog{position:absolute;left:50%;top:calc(50% - 192.5px);width:307px;height:385px;transform:translateX(-50%) rotate(0deg);z-index:3;pointer-events:none;opacity:0;transition:opacity .2s}
 .scan-prog.on{opacity:1}
 .scan-prog ellipse{fill:none;stroke:var(--d-brand);stroke-width:4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .12s linear,stroke .2s}
 .topgrad{position:absolute;left:0;right:0;top:0;height:120px;background:linear-gradient(#000a,transparent);z-index:2}
@@ -556,7 +556,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
             </div>
             <div class="scconn"><span class="conn online" data-conn role="status"></span></div>
             <div class="oval" id="oval"></div>
-            <svg class="scan-prog" id="scan-prog" viewBox="0 0 236 296" aria-hidden="true"><ellipse id="scan-prog-el" cx="118" cy="148" rx="116.5" ry="146.5" pathLength="100"/></svg>
+            <svg class="scan-prog" id="scan-prog" viewBox="0 0 307 385" aria-hidden="true"><ellipse id="scan-prog-el" cx="153.5" cy="192.5" rx="152" ry="191" pathLength="100"/></svg>
             <svg class="brk" viewBox="0 0 190 236" aria-hidden="true"><path d="M4 40V14Q4 4 14 4H40"/><path d="M150 4H176Q186 4 186 14V40"/><path d="M186 196V222Q186 232 176 232H150"/><path d="M40 232H14Q4 232 4 222V196"/></svg>
             <div class="ripple" id="ripple"></div>
             <div class="burst" id="burst"></div>

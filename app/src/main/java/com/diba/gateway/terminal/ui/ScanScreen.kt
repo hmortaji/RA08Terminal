@@ -131,12 +131,12 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
         val w = maxWidth; val h = maxHeight
         val wide = w > h * 1.15f
         val cardW = if (wide) minOf(w * 0.44f, 340.dp) else w
-        // the face guide, sized as in the sketch: 236 x 296 on a 400 x 711 screen, centred on the screen
+        // the face guide, sized as in the sketch: 307 x 385 on a 400 x 711 screen, centred on the screen
         val ovW: Dp; val ovH: Dp; val ovCx: Dp; val ovTop: Dp
         if (wide) {
-            ovH = h * 0.62f; ovW = minOf(ovH * OVAL_RATIO, w * 0.5f); ovCx = (w - cardW - 14.dp) / 2; ovTop = (h - ovH) / 2
+            ovH = h * 0.80f; ovW = minOf(ovH * OVAL_RATIO, w - cardW - 42.dp); ovCx = (w - cardW - 14.dp) / 2; ovTop = (h - ovH) / 2
         } else {
-            ovW = minOf(w * 0.59f, h * 0.416f * OVAL_RATIO); ovH = ovW / OVAL_RATIO; ovCx = w / 2; ovTop = (h - ovH) / 2
+            ovW = minOf(w * 0.767f, h * 0.541f * OVAL_RATIO); ovH = ovW / OVAL_RATIO; ovCx = w / 2; ovTop = (h - ovH) / 2
         }
         // dim everything outside the oval
         Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
@@ -221,7 +221,7 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
     }
 }
 
-/** Width over height of the face guide in the sketch (236 x 296). */
+/** Width over height of the face guide in the sketch (307 x 385). */
 private const val OVAL_RATIO = 236f / 296f
 /** One pass of the "Verifying face" ring and bar, as in the sketch. */
 private const val VERIFY_MS = 2400
