@@ -108,6 +108,9 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
     }
     // a face in view and no decision yet: the card says "Verifying face…" and a ring fills around the guide
     val verifying = scan == ScanUi.Idle && face && problem == null
+    // a face settling into the oval, before the short hold that keeps people walking past from being matched
+    val holdingFace by core.holding.collectAsState()
+    val settling = scan == ScanUi.Idle && holdingFace && !face && problem == null
     val ring by animateColorAsState(when {
         verifying -> T.brand.copy(alpha = 0.28f)
         scan == ScanUi.Idle || scan is ScanUi.Repeat -> Color.White.copy(alpha = 0.55f)
@@ -225,7 +228,7 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
             ConnPill(link, 0, large = true, onlineLabel = null)
         }
 
-        ResultCard(core, scan, face, problem, if (verifying) verify else null,
+        ResultCard(core, scan, face, problem, if (verifying || settling) verify else null, settling,
             if (wide) Modifier.align(Alignment.CenterEnd).padding(14.dp).width(cardW) else Modifier.align(Alignment.BottomCenter).padding(14.dp))
     }
 }
@@ -281,10 +284,10 @@ private fun SettingsButton(onOpen: () -> Unit) {
 }
 
 @Composable
-private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem: String?, verify: Float?, modifier: Modifier) {
+private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem: String?, verify: Float?, holding: Boolean, modifier: Modifier) {
     val accent = when (scan) { is ScanUi.Granted -> T.ok; is ScanUi.Denied -> if (scan.warning) T.warn else T.bad; is ScanUi.Repeat -> T.brand; else -> if (verify != null) T.brand else T.line }
     val enter = remember { Animatable(0f) }
-    LaunchedEffect(scan, verify != null) { enter.snapTo(0f); enter.animateTo(1f, tween(350)) }
+    LaunchedEffect(scan, verify != null, holding) { enter.snapTo(0f); enter.animateTo(1f, tween(350)) }
     val configured = core.settings.isConfigured
     Column(
         modifier.fillMaxWidth().graphicsLayer { translationY = (1f - enter.value) * 18.dp.toPx(); alpha = 0.4f + 0.6f * enter.value }
@@ -314,24 +317,12 @@ private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem:
                     }
                     ScanUi.Idle -> when {
                         problem != null -> { Txt("Face recognition is not available", size = 19, weight = FontWeight.SemiBold); Txt(problem, size = 13, color = T.mute) }
-                        verify != null -> { Txt("Verifying face\u2026", size = 21, weight = FontWeight.SemiBold); Txt(VERIFY_STEPS[verifyStep(verify)].second, size = 13, color = T.mute) }
+                        verify != null && holding -> { Txt("Hold still", size = 21, weight = FontWeight.SemiBold); Txt("Keep your face in the oval", size = 13, color = T.mute) }
+                        verify != null -> { Txt("Verifying face\u2026", size = 21, weight = FontWeight.SemiBold); Txt("This only takes a moment", size = 13, color = T.mute) }
                         !configured -> { Txt("Looking for a face", size = 21, weight = FontWeight.SemiBold); Txt("Not set up yet. Hold the gear to open settings", size = 13, color = T.warn) }
                         else -> { Txt("Looking for a face", size = 21, weight = FontWeight.SemiBold); Txt("Stand about an arm's length away", size = 13, color = T.mute) }
                     }
                 }
-            }
-        }
-        if (scan is ScanUi.Idle && verify != null) {
-            val step = verifyStep(verify); val pct = (verify * 100).toInt().coerceIn(0, 100)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                VERIFY_STEPS.forEachIndexed { i, (chip, _) -> Chip(chip, if (i < step) ChipKind.OK else if (i == step) ChipKind.ON else ChipKind.PLAIN) }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Txt("Step ${step + 1} of ${VERIFY_STEPS.size}", size = 12, color = T.mute)
-                Txt("$pct%", size = 12, color = T.mute, mono = true)
-            }
-            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(T.panel)) {
-                Box(Modifier.fillMaxWidth(verify.coerceIn(0f, 1f)).height(6.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(T.brand, Color(0xFF6DE0FF)))))
             }
         }
         if (scan is ScanUi.Denied && scan.event == VoiceEvent.INACTIVE) Row { Chip("Door locked", ChipKind.BAD) }
@@ -384,8 +375,6 @@ private fun Badge(scan: ScanUi, face: Boolean) {
 private fun secondsLeft(until: Long): Int = ((until - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
 
 /** The three steps the sketch shows while a face is being verified: chip label, then the line under the title. */
-private val VERIFY_STEPS = listOf("Align" to "Aligning face", "Liveness" to "Checking liveness", "Match" to "Matching template")
-private fun verifyStep(p: Float): Int = when { p < 0.35f -> 0; p < 0.70f -> 1; else -> 2 }
 
 private fun fmtTime(ts: Long, clock24: Boolean): String =
     java.text.SimpleDateFormat(if (clock24) "HH:mm" else "h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(ts))

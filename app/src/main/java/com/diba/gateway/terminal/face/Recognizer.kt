@@ -28,8 +28,8 @@ class Recognizer(
     private val listener: Listener
 ) {
     interface Listener {
-        /** [inOval]: a face is presenting itself at the guide (see [OvalGate]); others only wake the screen. */
-        fun onFaces(count: Int, inOval: Boolean)
+        /** [presence]: whether a face is settling in the guide or held there long enough to match (see [OvalGate]). */
+        fun onFaces(count: Int, presence: Presence)
         fun onMatch(tokenHex: String, score: Float, trackId: Long)
         fun onReject(liveness: Boolean, trackId: Long)
     }
@@ -45,6 +45,9 @@ class Recognizer(
         /** A score this far below the match threshold is a clear miss, not a near one. */
         const val CLEAR_MISS_MARGIN = 15f
     }
+
+    /** NONE: no face in the guide. SETTLING: in the guide, waiting out the hold. READY: held, so it is being matched. */
+    enum class Presence { NONE, SETTLING, READY }
 
     private class Job(val message: ByteArray, val opts: Array<FacePassTrackOptions?>)
 
@@ -100,10 +103,10 @@ class Recognizer(
                 // turned by the same rotation the face engine uses; the "upright" rotation left them upside down on the RA08
                 if (count > 0) keepSnapshot(buf, frameW, frameH, rot)
                 frameBusy = false
-                val presenting = presenting(det, rot)
-                listener.onFaces(count, presenting)
+                val presence = presence(det, rot)
+                listener.onFaces(count, presence)
                 // only a face held in the oval is matched; people walking past are seen but never checked
-                if (presenting && det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > JOB_INTERVAL_MS) {
+                if (presence == Presence.READY && det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > JOB_INTERVAL_MS) {
                     val opts = arrayOfNulls<FacePassTrackOptions>(det.images.size)
                     for (i in det.images.indices) {
                         opts[i] = FacePassTrackOptions(det.images[i].trackId, settings.matchThreshold.toFloat(),
@@ -119,21 +122,22 @@ class Recognizer(
         }
     }
 
-    /** True when a face in this frame is held in the oval (always true with the check turned off in Settings). */
-    private fun presenting(det: mcv.facepass.types.FacePassDetectionResult?, rot: Int): Boolean {
+    /** Where the best face in this frame stands with the guide (always READY with the check turned off in Settings). */
+    private fun presence(det: mcv.facepass.types.FacePassDetectionResult?, rot: Int): Presence {
         val faces = det?.faceList
-        if (faces.isNullOrEmpty()) { dwell.clear(); return false }
-        if (!settings.ovalOnly) return true
+        if (faces.isNullOrEmpty()) { dwell.clear(); return Presence.NONE }
+        if (!settings.ovalOnly) return Presence.READY
         val now = System.currentTimeMillis()
-        var any = false
+        var best = Presence.NONE
         for (f in faces) {
             val r = f.rect ?: continue
             val s = OvalGate.spot(r.left, r.top, r.right, r.bottom, frameW, frameH, rot)
             val o = oval
             val ok = OvalGate.inOval(s, o) && OvalGate.bigEnough(s, o) && (f.pose == null || OvalGate.facing(f.pose.yaw, f.pose.pitch))
-            if (dwell.ready(f.trackId, ok, s, now)) any = true
+            val p = if (dwell.ready(f.trackId, ok, s, now)) Presence.READY else if (ok) Presence.SETTLING else Presence.NONE
+            if (p.ordinal > best.ordinal) best = p
         }
-        return any
+        return best
     }
 
     private fun keepSnapshot(buf: ByteArray, w: Int, h: Int, rot: Int) = synchronized(snapLock) {

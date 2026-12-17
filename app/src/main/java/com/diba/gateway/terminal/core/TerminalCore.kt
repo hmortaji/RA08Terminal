@@ -81,6 +81,9 @@ class TerminalCore(val app: Application) {
     val scan: StateFlow<ScanUi> = _scan
     private val _faceInView = MutableStateFlow(false)
     val faceInView: StateFlow<Boolean> = _faceInView
+    private val _holding = MutableStateFlow(false)
+    /** A face is in the oval but has not been held there long enough to be matched: the card says "Hold still". */
+    val holding: StateFlow<Boolean> = _holding
     private val _engineProblem = MutableStateFlow<String?>(null)
     val engineProblem: StateFlow<String?> = _engineProblem
     private val _brightness = MutableStateFlow(settings.brightness)
@@ -127,7 +130,7 @@ class TerminalCore(val app: Application) {
     @Volatile private var repeatCardAt = 0L
 
     private val recognizer = Recognizer(engine, settings, { camera.rotation }, { camera.uprightRotation }, object : Recognizer.Listener {
-        override fun onFaces(count: Int, inOval: Boolean) = faces(count, inOval)
+        override fun onFaces(count: Int, presence: Recognizer.Presence) = faces(count, presence)
         override fun onMatch(tokenHex: String, score: Float, trackId: Long) { scope.launch(Dispatchers.IO) { matched(tokenHex, score) } }
         override fun onReject(liveness: Boolean, trackId: Long) { scope.launch(Dispatchers.IO) { rejected(liveness) } }
     })
@@ -353,8 +356,10 @@ class TerminalCore(val app: Application) {
      * Any face wakes the screen. Only a face held in the oval counts as someone at the door: it starts "Verifying",
      * keeps the screensaver away and can end in "Not recognised". People walking past do none of that.
      */
-    private fun faces(count: Int, inOval: Boolean) {
+    private fun faces(count: Int, presence: Recognizer.Presence) {
         val now = System.currentTimeMillis()
+        val inOval = presence == Recognizer.Presence.READY
+        _holding.value = presence == Recognizer.Presence.SETTLING
         if (count > 0) {
             lastActivity = now
             if (_screen.value == Screen.SAVER) setScreen(Screen.SCAN)
