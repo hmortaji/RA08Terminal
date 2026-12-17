@@ -6,7 +6,7 @@ package com.diba.gateway.terminal.data
  */
 enum class VoiceEvent(val key: String, val title: String, val why: String, val en: String, val ar: String, val onByDefault: Boolean = true) {
     GRANTED("granted", "Access granted", "Face matched and the door opened",
-        "Welcome, {name}", "أهلاً {name}"),
+        "Verified, please proceed to the gate.", "تم التحقق، يرجى التوجه إلى البوابة."),
     UNKNOWN("unknown", "Not recognised", "No enrolled face matched",
         "Sorry, I do not recognise you. Please see reception.", "عذراً، لم يتم التعرف عليك. يرجى مراجعة الاستقبال."),
     OUTSIDE_HOURS("outside_hours", "Outside allowed hours", "Known person, outside their schedule",
