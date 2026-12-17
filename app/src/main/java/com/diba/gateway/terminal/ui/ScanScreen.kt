@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.diba.gateway.terminal.core.TerminalCore
+import com.diba.gateway.terminal.face.OvalGate
 import com.diba.gateway.terminal.data.ScanUi
 import com.diba.gateway.terminal.data.VoiceEvent
 import kotlinx.coroutines.launch
@@ -139,6 +140,12 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
         } else {
             ovW = minOf(w * 0.767f, h * 0.541f * OVAL_RATIO); ovH = ovW / OVAL_RATIO; ovCx = w / 2
             ovTop = ((OVAL_AREA_TOP + h - OVAL_AREA_BOTTOM - ovH) / 2).coerceAtLeast(OVAL_AREA_TOP - 4.dp)
+        }
+        // tell the recognizer where the guide is in the camera picture, which fills this box cropped to cover it
+        val aspect = core.camera.displayAspect
+        LaunchedEffect(w, h, ovW, ovH, ovCx, ovTop, aspect) {
+            val (dw, dh) = if (h * aspect >= w) (h * aspect) to h else w to (w / aspect)
+            core.setOval(OvalGate.Oval((ovCx + (dw - w) / 2) / dw, (ovTop + ovH / 2 + (dh - h) / 2) / dh, ovW / 2 / dw, ovH / 2 / dh))
         }
         // dim everything outside the oval
         Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {

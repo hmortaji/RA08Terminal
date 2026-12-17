@@ -43,6 +43,8 @@ class Settings(private val ctx: Context) {
     var matchThreshold: Int get() = i("matchThreshold", 80); set(v) = put("matchThreshold", v)
     var minFace: Int get() = i("minFace", 146); set(v) = put("minFace", v)
     var liveness: Boolean get() = b("liveness", true); set(v) = put("liveness", v)
+    /** Match only a face held in the oval; people walking past are not checked. Off matches any face the camera sees. */
+    var ovalOnly: Boolean get() = b("ovalOnly", true); set(v) = put("ovalOnly", v)
     var livenessThreshold: Int get() = i("livenessThreshold", 65); set(v) = put("livenessThreshold", v)
     var rejectBlur: Boolean get() = b("rejectBlur", true); set(v) = put("rejectBlur", v)
     var rejectPose: Boolean get() = b("rejectPose", true); set(v) = put("rejectPose", v)

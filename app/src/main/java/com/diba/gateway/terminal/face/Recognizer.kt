@@ -28,7 +28,8 @@ class Recognizer(
     private val listener: Listener
 ) {
     interface Listener {
-        fun onFaces(count: Int)
+        /** [inOval]: a face is presenting itself at the guide (see [OvalGate]); others only wake the screen. */
+        fun onFaces(count: Int, inOval: Boolean)
         fun onMatch(tokenHex: String, score: Float, trackId: Long)
         fun onReject(liveness: Boolean, trackId: Long)
     }
@@ -48,6 +49,9 @@ class Recognizer(
     private class Job(val message: ByteArray, val opts: Array<FacePassTrackOptions?>)
 
     @Volatile var enabled = false
+    /** The guide as the scan screen draws it, in the upright camera picture. */
+    @Volatile var oval: OvalGate.Oval = OvalGate.DEFAULT
+    private val dwell = OvalGate.Dwell()
     @Volatile private var running = false
     private var frame: ByteArray? = null
     private var frameW = 0; private var frameH = 0
@@ -96,8 +100,10 @@ class Recognizer(
                 // turned by the same rotation the face engine uses; the "upright" rotation left them upside down on the RA08
                 if (count > 0) keepSnapshot(buf, frameW, frameH, rot)
                 frameBusy = false
-                listener.onFaces(count)
-                if (det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > JOB_INTERVAL_MS) {
+                val presenting = presenting(det, rot)
+                listener.onFaces(count, presenting)
+                // only a face held in the oval is matched; people walking past are seen but never checked
+                if (presenting && det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > JOB_INTERVAL_MS) {
                     val opts = arrayOfNulls<FacePassTrackOptions>(det.images.size)
                     for (i in det.images.indices) {
                         opts[i] = FacePassTrackOptions(det.images[i].trackId, settings.matchThreshold.toFloat(),
@@ -111,6 +117,23 @@ class Recognizer(
                 frameBusy = false; Log.w("Recognizer", "feed: $t")
             }
         }
+    }
+
+    /** True when a face in this frame is held in the oval (always true with the check turned off in Settings). */
+    private fun presenting(det: mcv.facepass.types.FacePassDetectionResult?, rot: Int): Boolean {
+        val faces = det?.faceList
+        if (faces.isNullOrEmpty()) { dwell.clear(); return false }
+        if (!settings.ovalOnly) return true
+        val now = System.currentTimeMillis()
+        var any = false
+        for (f in faces) {
+            val r = f.rect ?: continue
+            val s = OvalGate.spot(r.left, r.top, r.right, r.bottom, frameW, frameH, rot)
+            val o = oval
+            val ok = OvalGate.inOval(s, o) && OvalGate.bigEnough(s, o) && (f.pose == null || OvalGate.facing(f.pose.yaw, f.pose.pitch))
+            if (dwell.ready(f.trackId, ok, s, now)) any = true
+        }
+        return any
     }
 
     private fun keepSnapshot(buf: ByteArray, w: Int, h: Int, rot: Int) = synchronized(snapLock) {

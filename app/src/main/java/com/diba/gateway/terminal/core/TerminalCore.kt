@@ -23,6 +23,7 @@ import com.diba.gateway.terminal.device.Sounds
 import com.diba.gateway.terminal.device.Voice
 import com.diba.gateway.terminal.face.CameraSource
 import com.diba.gateway.terminal.face.FaceEngine
+import com.diba.gateway.terminal.face.OvalGate
 import com.diba.gateway.terminal.face.Recognizer
 import com.diba.gateway.terminal.net.GatewayApi
 import com.diba.gateway.terminal.net.IotHub
@@ -126,7 +127,7 @@ class TerminalCore(val app: Application) {
     @Volatile private var repeatCardAt = 0L
 
     private val recognizer = Recognizer(engine, settings, { camera.rotation }, { camera.uprightRotation }, object : Recognizer.Listener {
-        override fun onFaces(count: Int) = faces(count)
+        override fun onFaces(count: Int, inOval: Boolean) = faces(count, inOval)
         override fun onMatch(tokenHex: String, score: Float, trackId: Long) { scope.launch(Dispatchers.IO) { matched(tokenHex, score) } }
         override fun onReject(liveness: Boolean, trackId: Long) { scope.launch(Dispatchers.IO) { rejected(liveness) } }
     })
@@ -348,17 +349,26 @@ class TerminalCore(val app: Application) {
     fun lightsOff() { synchronized(dark) { dark.reset(System.currentTimeMillis()) }; leds.allOff() }
 
     // ---------------------------------------------------------------- face decisions
-    private fun faces(count: Int) {
+    /**
+     * Any face wakes the screen. Only a face held in the oval counts as someone at the door: it starts "Verifying",
+     * keeps the screensaver away and can end in "Not recognised". People walking past do none of that.
+     */
+    private fun faces(count: Int, inOval: Boolean) {
         val now = System.currentTimeMillis()
         if (count > 0) {
             lastActivity = now
+            if (_screen.value == Screen.SAVER) setScreen(Screen.SCAN)
+        }
+        if (inOval) {
             if (!_faceInView.value) { faceSince = now; decided = false; enrolledAtFace = engine.faceCount() }
             _faceInView.value = true
-            if (_screen.value == Screen.SAVER) setScreen(Screen.SCAN)
         } else if (_faceInView.value) {
             _faceInView.value = false; faceSince = 0; decided = false
         }
     }
+
+    /** The scan screen reports where it draws the face guide, so only faces inside it are matched. */
+    fun setOval(o: OvalGate.Oval) { recognizer.oval = o }
 
     private fun matched(token: String, score: Float) {
         val now = System.currentTimeMillis()

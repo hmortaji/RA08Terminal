@@ -413,6 +413,7 @@ private fun RecognitionTab(core: TerminalCore) {
     var match by remember { mutableStateOf(s.matchThreshold) }
     var minFace by remember { mutableStateOf(s.minFace) }
     var live by remember { mutableStateOf(s.liveness) }
+    var ovalOnly by remember { mutableStateOf(s.ovalOnly) }
     var liveTh by remember { mutableStateOf(s.livenessThreshold) }
     var blur by remember { mutableStateOf(s.rejectBlur) }
     var pose by remember { mutableStateOf(s.rejectPose) }
@@ -421,6 +422,7 @@ private fun RecognitionTab(core: TerminalCore) {
     Card("Matching") {
         SliderRow("Match strictness", match, 40..95, { match = it; s.matchThreshold = it })
         SliderRow("Smallest face", minFace, 0..200, { minFace = it; s.minFace = it }, { "$it px" }, step = 2)
+        ToggleRow("Only faces in the oval", "Someone must stand still in the oval, facing the camera. People walking past are not checked", ovalOnly) { ovalOnly = it; s.ovalOnly = it }
         ToggleRow("Live person check", "Blocks photos and screens", live) { live = it; s.liveness = it }
         SliderRow("Live check strictness", liveTh, 40..95, { liveTh = it; s.livenessThreshold = it })
         SliderRow("Attempts before not recognised", attempts, 1..10, { attempts = it; s.recognitionAttempts = it })
