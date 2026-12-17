@@ -94,7 +94,7 @@ fun SaverScreen(core: TerminalCore) {
         // the downloaded background, dimmed so the clock stays readable
         (bg as? SaverBackground.State.Ready)?.let { ready ->
             StoredPicture(core.photos, { ready.file }, ready.version, 1280, Modifier.fillMaxSize()) {}
-            Box(Modifier.fillMaxSize().background(Color(0x8C030709)))
+            Box(Modifier.fillMaxSize().background(Color(0x33030709)))
         }
         var block by remember { mutableStateOf(IntSize.Zero) }
         var pos by remember { mutableStateOf<IntOffset?>(null) }
