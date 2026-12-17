@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -91,29 +92,42 @@ fun SaverScreen(core: TerminalCore) {
         val area = with(density) { IntSize(maxWidth.roundToPx(), maxHeight.roundToPx()) }
         val top = with(density) { 56.dp.roundToPx() }      // below the status row
         val bottom = with(density) { 72.dp.roundToPx() }   // above "Step in front of the camera"
-        // the downloaded background, dimmed so the clock stays readable
-        (bg as? SaverBackground.State.Ready)?.let { ready ->
-            StoredPicture(core.photos, { ready.file }, ready.version, 1280, Modifier.fillMaxSize()) {}
-            Box(Modifier.fillMaxSize().background(Color(0x33030709)))
-        }
         var block by remember { mutableStateOf(IntSize.Zero) }
         var pos by remember { mutableStateOf<IntOffset?>(null) }
         val fade = remember { Animatable(1f) }
 
-        fun randomSpot(): IntOffset {
-            val freeX = (area.width - block.width).coerceAtLeast(0)
-            val freeY = (area.height - top - bottom - block.height).coerceAtLeast(0)
-            return IntOffset(Random.nextInt(freeX + 1), top + Random.nextInt(freeY + 1))
+        // With a background, the picture shows for the set time with a small logo, time, date and door strip on top,
+        // then the plain clock screen (black, drifting logo and clock) for a few seconds, cross-faded.
+        // [clockShown] is 1 on the clock screen and 0 on the picture; without a background it stays 1.
+        val ready = bg as? SaverBackground.State.Ready
+        val clockShown = remember { Animatable(if (ready == null) 1f else 0f) }
+        LaunchedEffect(ready != null) {
+            if (ready == null) { clockShown.animateTo(1f, tween(CROSSFADE_MS)); return@LaunchedEffect }
+            clockShown.animateTo(0f, tween(CROSSFADE_MS))
+            while (true) {
+                delay(core.settings.saverPictureSeconds * 1000L)
+                if (block != IntSize.Zero) pos = randomSpot(area, block, top, bottom)
+                clockShown.animateTo(1f, tween(CROSSFADE_MS))
+                delay(SAVER_CLOCK_SECONDS * 1000L)
+                clockShown.animateTo(0f, tween(CROSSFADE_MS))
+            }
+        }
+        ready?.let { r ->
+            StoredPicture(core.photos, { r.file }, r.version, 1280, Modifier.fillMaxSize()) {}
+            Box(Modifier.fillMaxSize().background(Color(0x33030709)))
+            // the clock screen's black covers the picture as it fades in
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = clockShown.value }.background(Color(0xFF050A0D)))
+            PictureStrip(core, time, date, Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = 1f - clockShown.value })
         }
 
         // first place once the block has been measured, then a new one every 5 seconds
         LaunchedEffect(block, area) {
             if (block == IntSize.Zero) return@LaunchedEffect
-            if (pos == null) pos = randomSpot()
+            if (pos == null) pos = randomSpot(area, block, top, bottom)
             while (true) {
                 delay(MOVE_EVERY_MS)
                 fade.animateTo(0f, tween(350))
-                pos = randomSpot()
+                pos = randomSpot(area, block, top, bottom)
                 fade.animateTo(1f, tween(450))
             }
         }
@@ -123,7 +137,7 @@ fun SaverScreen(core: TerminalCore) {
             ConnPill(link, 0, Modifier.alpha(0.8f))
         }
         Column(Modifier.offset { pos ?: IntOffset.Zero }.onSizeChanged { block = it }
-            .graphicsLayer { alpha = if (pos == null) 0f else fade.value }.width(IntrinsicSize.Max),
+            .graphicsLayer { alpha = if (pos == null) 0f else fade.value * clockShown.value }.width(IntrinsicSize.Max),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DibaWordmark(Modifier.fillMaxWidth().alpha(0.88f))
             Box(Modifier.height(14.dp))
@@ -144,3 +158,33 @@ fun SaverScreen(core: TerminalCore) {
         Txt("Step in front of the camera", Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp).fillMaxWidth().alpha(breathe), size = 13, color = T.mute, align = TextAlign.Center)
     }
 }
+
+private fun randomSpot(area: IntSize, block: IntSize, top: Int, bottom: Int): IntOffset {
+    val freeX = (area.width - block.width).coerceAtLeast(0)
+    val freeY = (area.height - top - bottom - block.height).coerceAtLeast(0)
+    return IntOffset(Random.nextInt(freeX + 1), top + Random.nextInt(freeY + 1))
+}
+
+/** Logo on the left; time, date and door on the right, over a soft dark fade so they read on any picture. */
+@Composable
+private fun PictureStrip(core: TerminalCore, time: String, date: String, modifier: Modifier) {
+    Row(
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(0f to Color(0xC7030709), 0.65f to Color(0x73030709), 1f to Color.Transparent))
+            .padding(start = 18.dp, end = 18.dp, top = 48.dp, bottom = 30.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        DibaWordmark(Modifier.width(92.dp).alpha(0.92f))
+        Column(horizontalAlignment = Alignment.End) {
+            if (core.settings.showClock) {
+                Txt(time, size = 26, color = Color(0xFFEAF4F6), mono = true)
+                Txt(date, size = 12, color = Color(0xFFDBE7EA))
+            }
+            Txt("${core.settings.doorName} \u00b7 ${core.settings.doorLabel}", size = 12, color = Color(0xFFB5C7CC))
+        }
+    }
+}
+
+/** How long the plain clock screen shows between pictures. */
+const val SAVER_CLOCK_SECONDS = 8
+private const val CROSSFADE_MS = 1200

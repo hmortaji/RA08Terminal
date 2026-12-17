@@ -68,6 +68,8 @@ class Settings(private val ctx: Context) {
      * the test image below is used; "Remove image" stores an empty value, which stays empty.
      */
     var saverBackgroundUrl: String get() = s("saverBackgroundUrl", DEFAULT_SAVER_BACKGROUND); set(v) = put("saverBackgroundUrl", v.trim())
+    /** With a background picture, seconds it shows before the plain clock screen takes over for a few seconds. */
+    var saverPictureSeconds: Int get() = i("saverPictureSeconds", 20); set(v) = put("saverPictureSeconds", v.coerceIn(5, 120))
     /** The URL the stored background file was downloaded from, so a changed URL is fetched again. */
     var saverBackgroundSaved: String get() = s("saverBackgroundSaved", ""); set(v) = put("saverBackgroundSaved", v)
 

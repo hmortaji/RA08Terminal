@@ -444,6 +444,7 @@ private fun DisplayTab(core: TerminalCore) {
     var name by remember { mutableStateOf(s.showName) }
     var door by remember { mutableStateOf(s.doorName) }
     var bgUrl by remember { mutableStateOf(s.saverBackgroundUrl) }
+    var picSecs by remember { mutableStateOf(s.saverPictureSeconds) }
     val bg by core.saverBackground.state.collectAsState()
     // the address is applied a moment after typing stops, so a half-typed URL is not downloaded
     LaunchedEffect(bgUrl) {
@@ -458,7 +459,7 @@ private fun DisplayTab(core: TerminalCore) {
             !SaverBackground.validUrl(typed) -> "Enter a full address starting with https://" to T.bad
             typed != s.saverBackgroundUrl -> "Checking the address\u2026" to T.mute
             else -> when (val st = bg) {
-                is SaverBackground.State.Ready -> "Image saved on the terminal. It is dimmed behind the clock." to T.ok
+                is SaverBackground.State.Ready -> "Image saved on the terminal." to T.ok
                 is SaverBackground.State.Loading -> "Downloading the image\u2026" to T.mute
                 is SaverBackground.State.Failed -> "Could not load the image: ${st.message}. Trying again every 5 minutes; the screensaver stays black until then." to T.warn
                 else -> "" to T.mute
@@ -472,6 +473,8 @@ private fun DisplayTab(core: TerminalCore) {
                 DButton("Remove image", { bgUrl = ""; s.saverBackgroundUrl = ""; core.saverBackground.refresh() }, small = true)
             }
         }
+        SliderRow("Show the picture for", picSecs, 5..120, { picSecs = it; s.saverPictureSeconds = it }, { "$it s" }, step = 5)
+        Txt("Then the clock alone for ${SAVER_CLOCK_SECONDS} s, and round again. Only used with a background image.", size = 12, color = T.mute)
         ToggleRow("Show clock and date", null, clock) { clock = it; s.showClock = it }
     }
     Card("Screen & Privacy") {
