@@ -102,19 +102,20 @@ section h2{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var
 @keyframes spin{to{transform:rotate(360deg)}}
 .ttl{text-align:center;display:grid;gap:2px}.ttl .wm{color:var(--d-mute);margin-bottom:6px}.ttl b{display:block;font-size:21px;letter-spacing:.01em}.ttl span{color:var(--d-mute);font-size:13px}
 /* loading: the Diba Technology lockup assembles in five seconds (fragments, chevron, wordmark, halo) */
-/* light at the top so the purple logo reads clearly (about 10:1 instead of 1.7:1), dark below for the checks */
-#v-loading{background:linear-gradient(180deg,#F6F3FB 0%,#ECE6F5 24%,#CFC4E3 30%,#3A2B5E 40%,#160F2A 50%,#0B0814 100%)}
+#v-loading{background:radial-gradient(circle at 50% 30%,#120D22 0%,#0B0814 78%)}
+/* the purple parts of the logo turn white on the dark background (brand purple on it is only 1.7:1); the blue stays */
+.dl [fill="#5C2483"]{fill:#FFFFFF}
+.dl .lockup{filter:drop-shadow(0 0 18px rgba(138,69,189,.42))}
 .dl-amb{position:absolute!important;inset:0;z-index:0!important;overflow:hidden;pointer-events:none}
-.dl-orb{position:absolute;border-radius:50%;filter:blur(60px);opacity:.12}
-.dl-orb.c{opacity:.44}
+.dl-orb{position:absolute;border-radius:50%;filter:blur(60px);opacity:.44}
 .dl-orb.p{width:300px;height:300px;top:-12%;left:-22%;background:radial-gradient(circle,rgba(92,36,131,.85),rgba(92,36,131,0) 70%);animation:dlDriftP 18s ease-in-out infinite alternate}
 .dl-orb.c{width:280px;height:280px;bottom:-10%;right:-20%;background:radial-gradient(circle,rgba(0,159,227,.68),rgba(0,159,227,0) 70%);animation:dlDriftC 20s ease-in-out infinite alternate}
 .dl-orb.a{width:260px;height:260px;top:26%;left:50%;transform:translate(-50%,-50%) scale(.8);opacity:0;background:radial-gradient(circle,rgba(138,69,189,.48),rgba(0,159,227,.22) 48%,transparent 74%)}
 @keyframes dlDriftP{to{transform:translate(10%,12%) scale(1.1)}}
 @keyframes dlDriftC{to{transform:translate(-10%,-10%) scale(1.14)}}
 #v-loading.play .dl-orb.a{animation:dlAura 5.2s cubic-bezier(.22,1,.36,1) forwards}
-@keyframes dlAura{0%{opacity:0;transform:translate(-50%,-50%) scale(.68)}24%{opacity:.14;transform:translate(-50%,-50%) scale(1.06)}74%{opacity:.12;transform:translate(-50%,-50%) scale(1.14)}100%{opacity:.08;transform:translate(-50%,-50%) scale(1)}}
-.dl-stage{width:300px;flex:none;margin-bottom:44px}
+@keyframes dlAura{0%{opacity:0;transform:translate(-50%,-50%) scale(.68)}24%{opacity:.6;transform:translate(-50%,-50%) scale(1.06)}74%{opacity:.51;transform:translate(-50%,-50%) scale(1.14)}100%{opacity:.29;transform:translate(-50%,-50%) scale(1)}}
+.dl-stage{width:300px;flex:none;margin-bottom:10px}
 .dl{width:100%;height:auto;overflow:visible;display:block}
 .dl .frag-group,.dl .wing-purple,.dl .wing-blue,.dl .chevron-assembly,.dl .wordmark-diba,.dl .wordmark-tech,.dl .shimmer-halo,.dl .light-sweep-rect,.dl .sparkle-node{transform-box:fill-box;transform-origin:center}
 .dl .shimmer-halo,.dl .light-sweep-rect,.dl .sparkle-node{opacity:0}
