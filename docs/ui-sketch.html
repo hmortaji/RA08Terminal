@@ -1072,7 +1072,9 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
     if(s==='idle'){oc='';rc='idle';html='<div class="row"><span class="badge pulse">'+icons.idle+'</span><div><h3>Looking for a face</h3><p>Stand about an arm\'s length away</p></div></div>'}
     if(s==='scan'){
       oc='scan';rc='scan';
-      html='<div class="row"><span class="badge">'+icons.scan+'</span><div><h3>Verifying face&hellip;</h3><p id="scan-step">Aligning face</p></div></div><div class="chips"><span class="chip on" id="sc-c1">Align</span><span class="chip" id="sc-c2">Liveness</span><span class="chip" id="sc-c3">Match</span></div><div class="scan-meta"><span id="scan-stage">Step 1 of 3</span><span class="mono" id="scan-pct">0%</span></div><div class="scan-bar"><i id="scan-bar-fill"></i></div>';
+      /* the face is held in the oval for 0.6 s before it is matched; the card says what to do, then that it is checking */
+      html='<div class="row"><span class="badge">'+icons.scan+'</span><div><h3 id="scan-title">Hold still</h3><p id="scan-step">Keep your face in the oval</p></div></div>';
+      timers.push(setTimeout(function(){var t=$('#scan-title'),p=$('#scan-step');if(t)t.innerHTML='Verifying face&hellip;';if(p)p.textContent='This only takes a moment'},600));
     }
     if(s==='ok'){
       oc='ok';rc='ok';
@@ -1114,22 +1116,6 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
         var p=((now-t0)%dur)/dur;
         var pct=Math.min(100,Math.round(p*100));
         spEl.style.strokeDashoffset=String(100-pct);
-        var fill=$('#scan-bar-fill'), pctEl=$('#scan-pct'), stepEl=$('#scan-step'), stgEl=$('#scan-stage');
-        var c1=$('#sc-c1'), c2=$('#sc-c2'), c3=$('#sc-c3');
-        if(fill)fill.style.width=pct+'%';
-        if(pctEl)pctEl.textContent=pct+'%';
-        if(stepEl && stgEl && c1 && c2 && c3){
-          if(pct<35){
-            stepEl.textContent='Aligning face';stgEl.textContent='Step 1 of 3';
-            c1.className='chip on';c2.className='chip';c3.className='chip';
-          }else if(pct<70){
-            stepEl.textContent='Checking liveness';stgEl.textContent='Step 2 of 3';
-            c1.className='chip ok';c2.className='chip on';c3.className='chip';
-          }else{
-            stepEl.textContent='Matching template';stgEl.textContent='Step 3 of 3';
-            c1.className='chip ok';c2.className='chip ok';c3.className='chip on';
-          }
-        }
         scanRaf=requestAnimationFrame(animScan);
       })(t0);
     }
