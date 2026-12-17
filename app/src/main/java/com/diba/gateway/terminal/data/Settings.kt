@@ -6,7 +6,11 @@ import android.provider.Settings as AndroidSettings
 
 /** All terminal options, stored on the device. Values here are the defaults shown in the Settings screen. */
 class Settings(private val ctx: Context) {
-    companion object { const val DEFAULT_SERVER = "https://diba-dev.azurewebsites.net" }
+    companion object {
+        const val DEFAULT_SERVER = "https://diba-dev.azurewebsites.net"
+        /** Test background for the screensaver, used until one is set in Settings. */
+        const val DEFAULT_SAVER_BACKGROUND = "https://dibadev.blob.core.windows.net/public/acu/saver-3.jpeg"
+    }
 
     private val p: SharedPreferences = ctx.getSharedPreferences("terminal", Context.MODE_PRIVATE)
 
@@ -57,8 +61,11 @@ class Settings(private val ctx: Context) {
     var showClock: Boolean get() = b("showClock", true); set(v) = put("showClock", v)
     var brightness: Int get() = i("brightness", 80); set(v) = put("brightness", v.coerceIn(10, 100))
     var showName: Boolean get() = b("showName", true); set(v) = put("showName", v)
-    /** Picture behind the screensaver clock. Empty keeps the plain black background. */
-    var saverBackgroundUrl: String get() = s("saverBackgroundUrl", ""); set(v) = put("saverBackgroundUrl", v.trim())
+    /**
+     * Picture behind the screensaver clock. Empty keeps the plain black background. Until it is set on this terminal
+     * the test image below is used; "Remove image" stores an empty value, which stays empty.
+     */
+    var saverBackgroundUrl: String get() = s("saverBackgroundUrl", DEFAULT_SAVER_BACKGROUND); set(v) = put("saverBackgroundUrl", v.trim())
     /** The URL the stored background file was downloaded from, so a changed URL is fetched again. */
     var saverBackgroundSaved: String get() = s("saverBackgroundSaved", ""); set(v) = put("saverBackgroundSaved", v)
 
