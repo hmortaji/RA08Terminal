@@ -684,6 +684,8 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
                 <div class="field"><label for="d-to">Start after no one is seen for</label><div class="rng"><input type="range" id="d-to" min="10" max="300" step="10" value="60"><output id="d-to-o">60 s</output></div></div>
                 <div class="field"><label for="d-bg">Background image URL</label><input class="inp mono" id="d-bg" type="url" inputmode="url" value="https://dibadev.blob.core.windows.net/public/acu/saver-3.jpeg" placeholder="https://example.com/lobby.jpg" spellcheck="false"></div>
                 <p class="hint" id="d-bg-h">Empty: plain black background.</p>
+                <div class="field"><label for="d-pic">Show the picture for</label><div class="rng"><input type="range" id="d-pic" min="5" max="120" step="5" value="20"><output id="d-pic-o">20 s</output></div></div>
+                <p class="hint">Then the clock alone for 8 s, and round again. Only used with a background image.</p>
                 <div class="trow"><div class="t">Show clock and date</div><button class="sw" role="switch" aria-checked="true" aria-label="Show clock"></button></div>
               </div>
               <div class="card"><h4>Screen &amp; Privacy</h4>
@@ -974,13 +976,16 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
     function move(){box.classList.remove('on');setTimeout(function(){place();box.classList.add('on')},600)}
     place();box.classList.add('on');setInterval(move,10000);
     /* picture 20 s, then the clock alone 8 s; only when a background is set */
-    var IMG_MS=20000, CLOCK_MS=8000;
+    var CLOCK_MS=8000, timer, pic=$('#d-pic');
+    function picMs(){return (+pic.value||20)*1000}
     function cycle(){
       var clock=v.classList.toggle('clockphase');
       if(clock)place();
-      setTimeout(cycle, clock?CLOCK_MS:IMG_MS);
+      timer=setTimeout(cycle, clock?CLOCK_MS:picMs());
     }
-    setTimeout(cycle, IMG_MS);
+    timer=setTimeout(cycle, picMs());
+    /* a new picture time starts counting from now */
+    pic.addEventListener('change',function(){if(!v.classList.contains('clockphase')){clearTimeout(timer);timer=setTimeout(cycle, picMs())}});
     new MutationObserver(function(){if(v.offsetWidth){place()}}).observe(v,{attributes:true,attributeFilter:['class','style']});
   })();
 
@@ -1195,6 +1200,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
   bind('#m-th','#m-out',function(v){return v},updateRecogSub);
   bind('#m-min','#m-min-o',function(v){return v+' px'});
   bind('#m-lv','#m-lv-o',function(v){return v});
+  bind('#d-pic','#d-pic-o',function(v){return v+' s'});
   bind('#d-to','#d-to-o',function(v){return v+' s'},function(v){$('#hub-disp-sub').textContent='Screensaver after '+v+' s'});
   bind('#d-br','#d-br-o',function(v){return v+'%'});
   bind('#m-try','#m-try-o',function(v){return v});
@@ -1407,7 +1413,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
       if(!u){v.style.backgroundImage='';v.classList.remove('hasbg');h.style.color='';h.textContent='Empty: plain black background.';return}
       if(!/^https?:\/\/\S+$/i.test(u)){h.style.color='var(--d-bad)';h.textContent='Enter a full address starting with https://';return}
       var src=u===TEST_BG_URL?TEST_BG:u, img=new Image();
-      img.onload=function(){v.style.backgroundImage='url("'+src.replace(/"/g,'%22')+'")';v.classList.add('hasbg');h.style.color='var(--d-ok)';h.textContent='Image loaded. It is downloaded once, kept on the terminal and dimmed behind the clock.'};
+      img.onload=function(){v.style.backgroundImage='url("'+src.replace(/"/g,'%22')+'")';v.classList.add('hasbg');h.style.color='var(--d-ok)';h.textContent='Image loaded. It is downloaded once and kept on the terminal.'};
       img.onerror=function(){v.style.backgroundImage='';v.classList.remove('hasbg');h.style.color='var(--d-warn)';h.textContent='Could not load the image. The screensaver stays black until it loads.'};
       h.style.color='';h.textContent='Loading image...';img.src=src;
     }
