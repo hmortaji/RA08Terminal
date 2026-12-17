@@ -394,6 +394,20 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
 @media(prefers-reduced-motion:reduce){*{animation-duration:.001s!important;animation-iteration-count:1!important}}
 #v-saver{background-size:cover;background-position:center}
 #v-saver.hasbg:before{content:"";position:absolute;inset:0;background:rgba(3,7,9,.2)}
+/* with a background: the picture shows for 20 s with a small logo, time and door strip on top,
+   then the plain clock screen (black, drifting logo and clock) for 8 s; cross-faded */
+#v-saver:after{content:"";position:absolute;inset:0;background:#050a0d;opacity:0;transition:opacity 1.2s ease;pointer-events:none}
+#v-saver.hasbg.clockphase:after{opacity:1}
+#v-saver .drift,#v-saver .wake,.svtop{z-index:2}
+#v-saver .saverstat{z-index:3}
+#v-saver.hasbg:not(.clockphase) .drift{opacity:0!important;transition:opacity 1.2s ease}
+.svtop{position:absolute;top:0;inset-inline:0;padding:48px 18px 30px;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  background:linear-gradient(rgba(3,7,9,.78),rgba(3,7,9,.45) 65%,transparent);opacity:0;transition:opacity 1.2s ease;pointer-events:none}
+#v-saver.hasbg:not(.clockphase) .svtop{opacity:1}
+.svtop svg{width:92px;height:auto;aspect-ratio:501/160;color:#fff;opacity:.92;flex:none}
+.svtop .tt{text-align:right;line-height:1.15}
+.svtop .tt b{display:block;font-size:26px;font-weight:400;color:#eaf4f6;letter-spacing:-.01em}
+.svtop .tt span{font-size:11.5px;color:#b5c7cc}
 </style>
 </head>
 <body>
@@ -514,6 +528,10 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
               <div class="clock mono" id="sv-clock">08:15</div>
               <div class="date" id="sv-date">Sunday 8 November</div>
               <div class="door"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="15" cy="12" r="1" fill="currentColor"/></svg><span><b>Main entrance</b> &middot; Door 1</span></div>
+            </div>
+            <div class="svtop" aria-hidden="true">
+              <svg viewBox="0 0 501 160"><use href="#dw" width="501" height="160"/></svg>
+              <div class="tt"><b class="mono" id="sv-top-clock">08:15</b><span>Main entrance &middot; Door 1</span></div>
             </div>
             <div class="wake">Step in front of the camera</div>
           </div>
@@ -939,7 +957,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
   /* clocks */
   function tick(){
     var d=new Date(), t=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
-    $('#sv-clock').textContent=t;$('#sc-clock').textContent=t;$('#sc-day').textContent=d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}).replace(',','');
+    $('#sv-clock').textContent=t;$('#sv-top-clock').textContent=t;$('#sc-clock').textContent=t;$('#sc-day').textContent=d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}).replace(',','');
     $('#sv-date').textContent=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
   }
   tick();setInterval(tick,15000);
@@ -954,6 +972,14 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
     }
     function move(){box.classList.remove('on');setTimeout(function(){place();box.classList.add('on')},600)}
     place();box.classList.add('on');setInterval(move,10000);
+    /* picture 20 s, then the clock alone 8 s; only when a background is set */
+    var IMG_MS=20000, CLOCK_MS=8000;
+    function cycle(){
+      var clock=v.classList.toggle('clockphase');
+      if(clock)place();
+      setTimeout(cycle, clock?CLOCK_MS:IMG_MS);
+    }
+    setTimeout(cycle, IMG_MS);
     new MutationObserver(function(){if(v.offsetWidth){place()}}).observe(v,{attributes:true,attributeFilter:['class','style']});
   })();
 
