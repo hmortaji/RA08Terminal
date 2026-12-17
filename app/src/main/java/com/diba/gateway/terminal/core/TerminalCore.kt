@@ -84,6 +84,9 @@ class TerminalCore(val app: Application) {
     private val _holding = MutableStateFlow(false)
     /** A face is in the oval but has not been held there long enough to be matched: the card says "Hold still". */
     val holding: StateFlow<Boolean> = _holding
+    private val _crowded = MutableStateFlow(false)
+    /** A face is in the oval but someone else is closer to the camera: nobody is matched and the card asks for one person at a time. */
+    val crowded: StateFlow<Boolean> = _crowded
     private val _engineProblem = MutableStateFlow<String?>(null)
     val engineProblem: StateFlow<String?> = _engineProblem
     private val _brightness = MutableStateFlow(settings.brightness)
@@ -360,6 +363,7 @@ class TerminalCore(val app: Application) {
         val now = System.currentTimeMillis()
         val inOval = presence == Recognizer.Presence.READY
         _holding.value = presence == Recognizer.Presence.SETTLING
+        _crowded.value = presence == Recognizer.Presence.CROWDED
         if (count > 0) {
             lastActivity = now
             if (_screen.value == Screen.SAVER) setScreen(Screen.SCAN)

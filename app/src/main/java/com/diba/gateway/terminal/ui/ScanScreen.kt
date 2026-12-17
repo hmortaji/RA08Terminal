@@ -111,6 +111,9 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
     // a face settling into the oval, before the short hold that keeps people walking past from being matched
     val holdingFace by core.holding.collectAsState()
     val settling = scan == ScanUi.Idle && holdingFace && !face && problem == null
+    // someone in the oval, but another person is closer to the camera: nobody is matched
+    val crowdedFace by core.crowded.collectAsState()
+    val crowded = scan == ScanUi.Idle && crowdedFace && !face && problem == null
     val ring by animateColorAsState(when {
         verifying -> T.brand.copy(alpha = 0.28f)
         scan == ScanUi.Idle || scan is ScanUi.Repeat -> Color.White.copy(alpha = 0.55f)
@@ -228,7 +231,7 @@ fun ScanScreen(core: TerminalCore, onOpenSettings: () -> Unit) {
             ConnPill(link, 0, large = true, onlineLabel = null)
         }
 
-        ResultCard(core, scan, face, problem, if (verifying || settling) verify else null, settling,
+        ResultCard(core, scan, face, problem, if (verifying || settling) verify else null, settling, crowded,
             if (wide) Modifier.align(Alignment.CenterEnd).padding(14.dp).width(cardW) else Modifier.align(Alignment.BottomCenter).padding(14.dp))
     }
 }
@@ -284,10 +287,10 @@ private fun SettingsButton(onOpen: () -> Unit) {
 }
 
 @Composable
-private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem: String?, verify: Float?, holding: Boolean, modifier: Modifier) {
+private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem: String?, verify: Float?, holding: Boolean, crowded: Boolean, modifier: Modifier) {
     val accent = when (scan) { is ScanUi.Granted -> T.ok; is ScanUi.Denied -> if (scan.warning) T.warn else T.bad; is ScanUi.Repeat -> T.brand; else -> if (verify != null) T.brand else T.line }
     val enter = remember { Animatable(0f) }
-    LaunchedEffect(scan, verify != null, holding) { enter.snapTo(0f); enter.animateTo(1f, tween(350)) }
+    LaunchedEffect(scan, verify != null, holding, crowded) { enter.snapTo(0f); enter.animateTo(1f, tween(350)) }
     val configured = core.settings.isConfigured
     Column(
         modifier.fillMaxWidth().graphicsLayer { translationY = (1f - enter.value) * 18.dp.toPx(); alpha = 0.4f + 0.6f * enter.value }
@@ -318,6 +321,7 @@ private fun ResultCard(core: TerminalCore, scan: ScanUi, face: Boolean, problem:
                     ScanUi.Idle -> when {
                         problem != null -> { Txt("Face recognition is not available", size = 19, weight = FontWeight.SemiBold); Txt(problem, size = 13, color = T.mute) }
                         verify != null && holding -> { Txt("Hold still", size = 21, weight = FontWeight.SemiBold); Txt("Keep your face in the oval", size = 13, color = T.mute) }
+                        crowded -> { Txt("One person at a time", size = 21, weight = FontWeight.SemiBold); Txt("Others please step back from the camera", size = 13, color = T.warn) }
                         verify != null -> { Txt("Verifying face\u2026", size = 21, weight = FontWeight.SemiBold); Txt("This only takes a moment", size = 13, color = T.mute) }
                         !configured -> { Txt("Looking for a face", size = 21, weight = FontWeight.SemiBold); Txt("Not set up yet. Hold the gear to open settings", size = 13, color = T.warn) }
                         else -> { Txt("Looking for a face", size = 21, weight = FontWeight.SemiBold); Txt("Stand about an arm's length away", size = 13, color = T.mute) }

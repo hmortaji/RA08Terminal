@@ -57,6 +57,26 @@ object OvalGate {
 
     fun facing(yaw: Float, pitch: Float) = abs(yaw) <= MAX_TURN && abs(pitch) <= MAX_TURN
 
+    /** One face in a frame: its track, its size in the picture, whether it is in place, and whether it has held there. */
+    data class Face(val trackId: Long, val size: Float, val ok: Boolean, val ready: Boolean)
+
+    /**
+     * What the frame as a whole means. [readyTrack] is the face to match, or null. [crowded]: a face is in the oval, but
+     * someone else is bigger in the picture. The engine matches only the biggest face, so the door would open for the
+     * wrong person; nobody is matched until the person at the oval is the biggest face.
+     */
+    data class Pick(val readyTrack: Long?, val settling: Boolean, val crowded: Boolean)
+
+    fun pick(faces: List<Face>): Pick {
+        val largest = faces.maxByOrNull { it.size } ?: return Pick(null, false, false)
+        if (faces.any { it.ok && it.trackId != largest.trackId }) return Pick(null, false, true)
+        return when {
+            largest.ready -> Pick(largest.trackId, false, false)
+            largest.ok -> Pick(null, true, false)
+            else -> Pick(null, false, false)
+        }
+    }
+
     /** Follows each face track over time. Not thread safe: used by the frame thread only. */
     class Dwell {
         private class Seen(val since: Long, val first: Spot)

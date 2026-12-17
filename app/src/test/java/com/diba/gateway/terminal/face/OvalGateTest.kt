@@ -2,6 +2,7 @@ package com.diba.gateway.terminal.face
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,5 +53,21 @@ class OvalGateTest {
         val d = OvalGate.Dwell(); val s = face(360, centre, 300)
         d.ready(3, true, s, 0); d.ready(3, false, s, 400)
         assertFalse(d.ready(3, true, s, 700)); assertTrue(d.ready(3, true, s, 1350))
+    }
+
+    @Test fun pickMatchesTheBiggestFaceWhenItHeldTheOval() {
+        val p = OvalGate.pick(listOf(OvalGate.Face(1, 0.5f, ok = true, ready = true), OvalGate.Face(2, 0.1f, ok = false, ready = false)))
+        assertEquals(1L, p.readyTrack); assertFalse(p.crowded)
+    }
+
+    @Test fun pickRefusesWhenSomeoneBiggerIsOutsideTheOval() {
+        val p = OvalGate.pick(listOf(OvalGate.Face(1, 0.4f, ok = true, ready = true), OvalGate.Face(2, 0.45f, ok = false, ready = false)))
+        assertNull(p.readyTrack); assertTrue(p.crowded)
+    }
+
+    @Test fun pickSettlesAndIgnoresNoFaces() {
+        assertTrue(OvalGate.pick(listOf(OvalGate.Face(1, 0.4f, ok = true, ready = false))).settling)
+        assertEquals(OvalGate.Pick(null, false, false), OvalGate.pick(emptyList()))
+        assertEquals(OvalGate.Pick(null, false, false), OvalGate.pick(listOf(OvalGate.Face(1, 0.2f, ok = false, ready = false))))
     }
 }
