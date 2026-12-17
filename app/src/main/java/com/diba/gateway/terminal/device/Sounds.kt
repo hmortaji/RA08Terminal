@@ -18,8 +18,8 @@ import kotlin.math.sin
 
 /**
  * Chimes for access results and button taps. The spoken line that follows a result chime is played by Voice. The chimes are made here as short WAV files the first time the app starts.
- * The one sound file the app carries is the startup sound (res/raw/startup.wav), three notes rising from low to
- * high that play once when the app starts.
+ * The one sound file the app carries is the startup sound (res/raw/startup.wav, made by tools/make_startup_wav.py):
+ * five seconds of pad, chimes and a resolving chord, timed to the logo animation on the loading screen.
  */
 class Sounds(ctx: Context, private val settings: Settings) {
     enum class Chime { GRANTED, DENIED, WARNING, REPEAT, TAP, PIN_OK, PIN_WRONG }

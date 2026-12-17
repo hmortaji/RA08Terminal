@@ -67,16 +67,13 @@ fun LoadingScreen(core: TerminalCore) {
     val progress by core.bootProgress.collectAsState()
     val linking = steps[3].state == StepState.RUNNING || steps[3].state == StepState.DONE || steps[4].state == StepState.RUNNING
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(T.bg).drawBehind {
-        drawRect(Brush.radialGradient(listOf(Color(0xFF12394A), T.bg), center = Offset(size.width / 2, 0f), radius = size.height * 0.75f))
-    }) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF0B0814))) {
         val wide = maxWidth > maxHeight * 1.15f
         val compact = !wide && maxHeight < 580.dp
-        BackdropMotion()
+        val logoW = if (compact) 230.dp else minOf(300.dp, maxWidth * 0.75f)
+        LoadingBackdrop()
 
         @Composable fun brand() = Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            DibaWordmark(Modifier.width(150.dp), color = Color.White.copy(alpha = 0.9f))
-            Box(Modifier.height(if (compact) 4.dp else 8.dp))
             Txt(title, size = 21, weight = FontWeight.SemiBold)
             Txt(sub, size = 13, color = T.mute)
         }
@@ -91,94 +88,19 @@ fun LoadingScreen(core: TerminalCore) {
             // landscape monitor: the brand and the network drawing on the left, the checks on the right
             Row(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
-                    Hero(116.dp); brand(); NetIllustration(linking)
+                    LogoAssembly(Modifier.width(260.dp)); Box(Modifier.height(4.dp)); brand(); NetIllustration(linking)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) { stepsAndBar() }
             }
         } else {
             Column(Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = if (compact) 12.dp else 22.dp, bottom = if (compact) 28.dp else 40.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)) {
-                Hero(if (compact) 112.dp else 156.dp); brand(); NetIllustration(linking); stepsAndBar()
+                // the Diba Technology logo assembles while the checks run
+                LogoAssembly(Modifier.padding(top = if (compact) 12.dp else 40.dp, bottom = if (compact) 4.dp else 10.dp).width(logoW))
+                brand(); NetIllustration(linking); stepsAndBar()
             }
         }
         Txt("Gateway Terminal 0.2 \u00b7 SDK ${core.engine.version.ifBlank { "3.14" }}", Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).fillMaxWidth(), size = 11, color = T.mute, mono = true, align = TextAlign.Center)
-    }
-}
-
-/** Dot grid that drifts, plus small squares that rise through the screen. */
-@Composable
-private fun BackdropMotion() {
-    val t = rememberInfiniteTransition(label = "backdrop")
-    val grid by t.animateFloat(0f, 22f, infiniteRepeatable(tween(12000, easing = LinearEasing)), label = "grid")
-    val bits = (0 until 6).map { i -> t.animateFloat(0f, 1f, infiniteRepeatable(tween(7000, easing = LinearEasing), initialStartOffset = StartOffset(i * 1150)), label = "bit$i") }
-    Canvas(Modifier.fillMaxSize()) {
-        val step = 22.dp.toPx(); val off = grid.dp.toPx()
-        val cx = size.width / 2; val cy = size.height * 0.3f; val reach = size.height * 0.55f
-        var y = -step + off % step
-        while (y < size.height) {
-            var x = -step + off % step
-            while (x < size.width) {
-                val d = kotlin.math.hypot(x - cx, y - cy) / reach
-                val a = (1f - d).coerceIn(0f, 1f) * 0.22f
-                if (a > 0.01f) drawCircle(T.brand.copy(alpha = a), 1.2.dp.toPx(), Offset(x, y))
-                x += step
-            }
-            y += step
-        }
-        val xs = listOf(0.12f, 0.28f, 0.46f, 0.63f, 0.78f, 0.90f)
-        bits.forEachIndexed { i, st ->
-            val p = st.value
-            val a = if (p < 0.15f) p / 0.15f * 0.7f else (1f - p) * 0.8f
-            withTransform({ translate(size.width * xs[i], size.height - p * size.height); rotate(p * 240f, Offset.Zero) }) {
-                drawRect((if (i % 2 == 1) T.purple else T.brand).copy(alpha = a.coerceIn(0f, 1f)), Offset(-3.dp.toPx(), -3.dp.toPx()), Size(6.dp.toPx(), 6.dp.toPx()))
-            }
-        }
-    }
-}
-
-/** Logo that assembles from four pieces, floating on a disc with two orbits and a glow. */
-@Composable
-private fun Hero(diameter: androidx.compose.ui.unit.Dp) {
-    val k = diameter.value / 156f
-    val t = rememberInfiniteTransition(label = "hero")
-    val glow by t.animateFloat(0.65f, 1f, infiniteRepeatable(tween(3400), RepeatMode.Reverse), label = "glow")
-    val spin1 by t.animateFloat(0f, 360f, infiniteRepeatable(tween(16000, easing = LinearEasing)), label = "o1")
-    val spin2 by t.animateFloat(360f, 0f, infiniteRepeatable(tween(24000, easing = LinearEasing)), label = "o2")
-    val float by t.animateFloat(0f, -5f, infiniteRepeatable(tween(2000), RepeatMode.Reverse), label = "float")
-    val build = remember { List(4) { Animatable(0f) } }
-    LaunchedEffect(Unit) { build.forEachIndexed { i, a -> launch { kotlinx.coroutines.delay(i * 150L + 50); a.animateTo(1f, tween(850, easing = CubicBezierEasing(0.2f, 0.9f, 0.3f, 1f))) } } }
-    val blue = remember { parse(Svg.LOGO_BLUE) }
-    val violet = remember { Svg.LOGO_PURPLE.map { parse(it) } }
-    val shifts = remember { listOf(Triple(-18f, 30f, 0f), Triple(26f, -6f, 20f), Triple(-22f, -16f, -25f), Triple(10f, -26f, 25f)) }
-
-    Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val c = center
-            drawCircle(Brush.radialGradient(listOf(T.brand.copy(alpha = 0.5f * glow), T.purple.copy(alpha = 0.22f * glow), Color.Transparent), c, size.minDimension * 0.5f * (0.9f + 0.2f * glow)), size.minDimension * 0.5f)
-            val r1 = size.minDimension / 2 - 1.dp.toPx()
-            drawCircle(T.brand.copy(alpha = 0.5f), r1, c, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))))
-            drawCircle(T.brand, 5.dp.toPx(), Offset(c.x + r1 * cos(Math.toRadians(spin1 - 90.0)).toFloat(), c.y + r1 * sin(Math.toRadians(spin1 - 90.0)).toFloat()))
-            val r2 = r1 - 16.dp.toPx() * k
-            drawCircle(T.purple.copy(alpha = 0.45f), r2, c, style = Stroke(1.5.dp.toPx()))
-            drawCircle(T.purple, 5.dp.toPx(), Offset(c.x + r2 * cos(Math.toRadians(spin2 + 90.0)).toFloat(), c.y + r2 * sin(Math.toRadians(spin2 + 90.0)).toFloat()))
-        }
-        Box(Modifier.size(96.dp * k).graphicsLayer { translationY = float.dp.toPx() }.clip(CircleShape).background(Color(0xFFF4FBFF)), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(width = 40.dp * k, height = 52.dp * k)) {
-                val s = size.width / 36f
-                val pieces = listOf(blue to LogoBlue) + violet.map { it to LogoPurple }
-                pieces.forEachIndexed { i, (path, color) ->
-                    val p = build[i].value
-                    val b = path.getBounds()
-                    val (dx, dy, dr) = shifts[i]
-                    withTransform({
-                        scale(s, s, Offset.Zero)
-                        translate((1 - p) * dx, (1 - p) * dy)
-                        rotate((1 - p) * dr, b.center)
-                        scale(0.5f + 0.5f * p, 0.5f + 0.5f * p, b.center)
-                    }) { drawPath(path, color, alpha = p.coerceIn(0f, 1f)) }
-                }
-            }
-        }
     }
 }
 

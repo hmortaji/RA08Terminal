@@ -98,7 +98,7 @@ class Settings(private val ctx: Context) {
     fun resetVoiceMessages() {
         p.edit().apply { p.all.keys.filter { it.startsWith("voice.") }.forEach { remove(it) } }.apply()
     }
-    /** Three rising notes once when the app starts. */
+    /** The startup chime, once when the app starts, with the logo animation. */
     var startupSound: Boolean get() = b("startupSound", true); set(v) = put("startupSound", v)
     /** Click for buttons, switches and PIN keys. */
     var buttonSounds: Boolean get() = b("buttonSounds", true); set(v) = put("buttonSounds", v)

@@ -496,7 +496,7 @@ private fun SoundsCard(core: TerminalCore) {
     Card("Sounds") {
         ToggleRow("Result chimes", "Rising for granted, falling for refused", chimes) { chimes = it; s.resultChimes = it }
         ToggleRow("Button sounds", "A click for buttons, switches and PIN keys", buttons) { buttons = it; s.buttonSounds = it }
-        ToggleRow("Startup sound", "Three rising notes when the app starts", startup) { startup = it; s.startupSound = it; if (it) core.sounds.testStartup() }
+        ToggleRow("Startup sound", "A short chime with the logo when the app starts", startup) { startup = it; s.startupSound = it; if (it) core.sounds.testStartup() }
         SliderRow("Speaker volume", vol, 0..100, { vol = it; s.soundVolume = it; core.sounds.applyVolume() }, { "$it%" }, step = 5)
         DButton("Test sounds", { core.testSounds() }, primary = true)
         Txt("Plays the granted, refused, warning and already recognised chimes, then speaks the granted line in the voice chosen under Voice. Speaker volume sets the terminal's own media volume, so 100% is as loud as the speaker goes, and applies to the voice too.", size = 12, color = T.mute)
