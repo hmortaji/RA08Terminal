@@ -663,7 +663,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
             <div class="setbody" data-body="disp">
               <div class="card"><h4>Screensaver</h4>
                 <div class="field"><label for="d-to">Start after no one is seen for</label><div class="rng"><input type="range" id="d-to" min="10" max="300" step="10" value="60"><output id="d-to-o">60 s</output></div></div>
-                <div class="field"><label for="d-bg">Background image URL</label><input class="inp mono" id="d-bg" type="url" inputmode="url" value="" placeholder="https://example.com/lobby.jpg" spellcheck="false"></div>
+                <div class="field"><label for="d-bg">Background image URL</label><input class="inp mono" id="d-bg" type="url" inputmode="url" value="https://dibadev.blob.core.windows.net/public/acu/saver-3.jpeg" placeholder="https://example.com/lobby.jpg" spellcheck="false"></div>
                 <p class="hint" id="d-bg-h">Empty: plain black background.</p>
                 <div class="trow"><div class="t">Show clock and date</div><button class="sw" role="switch" aria-checked="true" aria-label="Show clock"></button></div>
               </div>
@@ -1382,6 +1382,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
       h.style.color='';h.textContent='Loading image...';img.src=u;
     }
     i.addEventListener('change',apply);i.addEventListener('blur',apply);
+    apply();
   })();
 
   /* PIN pad (Unlock + Change PIN flow, Cancel + Backspace icon) */
