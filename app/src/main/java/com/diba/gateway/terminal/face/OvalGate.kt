@@ -19,8 +19,8 @@ object OvalGate {
     /** The face guide in the upright camera picture: centre and half sizes as fractions of its width and height. */
     data class Oval(val cx: Float, val cy: Float, val rx: Float, val ry: Float)
 
-    /** Where the guide sits on the RA08 in portrait (307 x 385 on a 400 x 711 screen); replaced by the scan screen. */
-    val DEFAULT = Oval(0.5f, 0.433f, 0.384f, 0.27f)
+    /** Where the guide sits on the RA08 in portrait (353 x 443 on a 400 x 711 screen); replaced by the scan screen. */
+    val DEFAULT = Oval(0.5f, 0.435f, 0.441f, 0.31f)
 
     /** The face box side must be at least this share of the oval's width. */
     const val MIN_FILL = 0.4f
