@@ -140,7 +140,10 @@ class TerminalCore(val app: Application) {
             val t = Timing(settleSince, faceSince, System.currentTimeMillis(), attempts, engineMs)
             scope.launch(Dispatchers.IO) { matched(tokenHex, score, t) }
         }
-        override fun onReject(liveness: Boolean, trackId: Long) { scope.launch(Dispatchers.IO) { rejected(liveness) } }
+        override fun onReject(liveness: Boolean, trackId: Long, attempts: Int, engineMs: Long) {
+            val t = Timing(settleSince, faceSince, System.currentTimeMillis(), attempts, engineMs)
+            scope.launch(Dispatchers.IO) { rejected(liveness, t) }
+        }
     })
     val camera: CameraSource = CameraSource({ displayDegrees() }) { data, w, h -> recognizer.offerFrame(data, w, h); measureLight(data, w, h) }
 
@@ -261,7 +264,9 @@ class TerminalCore(val app: Application) {
             // a face stayed in front of the camera without any decision
             val giveUpMs = if (enrolledAtFace == 0) NO_FACES_REJECT_MS else settings.undecidedTimeoutMs
             if (_faceInView.value && !decided && faceSince > 0 && now - faceSince > giveUpMs && _screen.value == Screen.SCAN) {
-                decided = true; scope.launch(Dispatchers.IO) { rejected(false) }
+                // no answer from the engine: the time runs to now, with the attempts it was sent
+                val t = Timing(settleSince, faceSince, now, recognizer.attemptsSoFar(), 0)
+                decided = true; scope.launch(Dispatchers.IO) { rejected(false, t, gaveUp = true) }
             }
         }
     }
@@ -388,7 +393,8 @@ class TerminalCore(val app: Application) {
 
     /**
      * How long a match took, from the face standing in the oval to the door. Times are clock readings, 0 when unknown.
-     * [settledAt]: first in the oval; [readyAt]: hold-still wait over, matching starts; [matchedAt]: the engine matched.
+     * [settledAt]: first in the oval; [readyAt]: hold-still wait over, matching starts; [matchedAt]: the engine answered,
+     * a match or a refusal (or the terminal gave up). [attempts]: 0 when none were sent.
      */
     class Timing(val settledAt: Long, val readyAt: Long, val matchedAt: Long, val attempts: Int, val engineMs: Long) {
         /** For the log, e.g. "1.4 s: hold 0.6 s, match 0.8 s, 2 tries". */
@@ -398,8 +404,8 @@ class TerminalCore(val app: Application) {
             if (start <= 0) return ""
             val parts = listOfNotNull(
                 if (settledAt > 0 && readyAt >= settledAt) "hold ${s(readyAt - settledAt)}" else null,
-                if (readyAt > 0) "match ${s(matchedAt - readyAt)}" else null,
-                "$attempts ${if (attempts == 1) "try" else "tries"}"
+                if (readyAt > 0 && matchedAt >= readyAt) "match ${s(matchedAt - readyAt)}" else null,
+                if (attempts > 0) "$attempts ${if (attempts == 1) "try" else "tries"}" else null
             )
             return "${s(doneAt - start)}: ${parts.joinToString(", ")}"
         }
@@ -410,7 +416,7 @@ class TerminalCore(val app: Application) {
         if (now - lastGrantAt < settings.relaySeconds * 1000L + 1000) return
         decided = true
         val person = db.personByToken(token)
-        if (person == null) { rejected(false); return }
+        if (person == null) { rejected(false, timing); return }
         // the same person again within the repeat time: no door, no light and no log entry, only a card saying when to try again
         if (repeat.shouldIgnore(person.personId, now, settings.repeatSeconds)) {
             repeatCardAt = now
@@ -441,24 +447,28 @@ class TerminalCore(val app: Application) {
                     Rules.Verdict.NO_RULE -> Triple("Access not allowed", if (named) "${person.name} \u00b7 no access rule for this door" else "No access rule for this door", "no_rule")
                     else -> Triple("Access revoked", if (named) "${person.name} \u00b7 contact security" else "Access is disabled or revoked \u00b7 contact security", "inactive")
                 }
-                deny(title, detail, v != Rules.Verdict.INACTIVE, "face_denied", person.personId, person.name, score, reason, VoiceEvent.forVerdict(v), person.name)
+                deny(title, detail, v != Rules.Verdict.INACTIVE, "face_denied", person.personId, person.name, score, reason, VoiceEvent.forVerdict(v), person.name, timing)
             }
         }
     }
 
-    private fun rejected(liveness: Boolean) {
+    /** [gaveUp]: the engine gave no answer in time, so the terminal called it; the log says so. */
+    private fun rejected(liveness: Boolean, timing: Timing? = null, gaveUp: Boolean = false) {
         val now = System.currentTimeMillis()
         if (now - lastDeniedAt < 3000 || now - lastGrantAt < settings.relaySeconds * 1000L + 1000) return
         decided = true
-        if (liveness) deny("Look straight at the camera", "Remove sunglasses or step out of glare", true, "face_denied", null, "Live check failed", 0f, "liveness_failed", VoiceEvent.LIVENESS)
-        else deny("Not recognised", "Ask reception to add or update your photo", false, "face_denied", null, "Unknown face", 0f, "unknown_face", VoiceEvent.UNKNOWN)
+        if (liveness) deny("Look straight at the camera", "Remove sunglasses or step out of glare", true, "face_denied", null, "Live check failed", 0f, "liveness_failed", VoiceEvent.LIVENESS, timing = timing)
+        else deny("Not recognised", "Ask reception to add or update your photo", false, "face_denied", null, "Unknown face", 0f, "unknown_face", VoiceEvent.UNKNOWN,
+            timing = timing, gaveUp = gaveUp)
     }
 
     private fun deny(title: String, detail: String, warning: Boolean, type: String, personId: String?, who: String, score: Float, reason: String,
-                     event: VoiceEvent, name: String = "") {
+                     event: VoiceEvent, name: String = "", timing: Timing? = null, gaveUp: Boolean = false) {
         lastDeniedAt = System.currentTimeMillis()
         _scan.value = ScanUi.Denied(title, detail, warning, lastDeniedAt, event, name)
-        logEvent(type, personId, who, score, reason, false)
+        val took = timing?.text(lastDeniedAt)?.takeIf { it.isNotEmpty() }?.let { if (gaveUp) "no answer after $it" else it }
+        if (took != null) Log.i("Timing", "denied ($reason) in $took, engine ${timing.engineMs} ms on the last try")
+        logEvent(type, personId, who, score, reason, false, took)
     }
 
     private fun logEvent(type: String, personId: String?, who: String, score: Float, reason: String?, opened: Boolean, took: String? = null) {

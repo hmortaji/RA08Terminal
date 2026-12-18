@@ -32,7 +32,8 @@ class Recognizer(
         fun onFaces(count: Int, presence: Presence)
         /** [attempts]: match attempts sent for this face; [engineMs]: how long the engine took on the attempt that matched. */
         fun onMatch(tokenHex: String, score: Float, trackId: Long, attempts: Int, engineMs: Long)
-        fun onReject(liveness: Boolean, trackId: Long)
+        /** [attempts] and [engineMs] as for [onMatch], for the attempt that ended in the refusal. */
+        fun onReject(liveness: Boolean, trackId: Long, attempts: Int, engineMs: Long)
     }
 
     companion object {
@@ -71,6 +72,9 @@ class Recognizer(
     private val jobs = ArrayBlockingQueue<Job>(1)
     // match attempts sent per face track, for the timing in the log
     private val attempts = java.util.concurrent.ConcurrentHashMap<Long, Int>()
+
+    /** Match attempts sent for the face in front of the camera so far; 0 before the first. */
+    fun attemptsSoFar(): Int = attempts.values.maxOrNull() ?: 0
     private val timer = Executors.newSingleThreadScheduledExecutor()
     private var feedThread: Thread? = null
     private var matchThread: Thread? = null
@@ -206,7 +210,7 @@ class Recognizer(
      * such attempts the face is reported now instead of after every retry. If the engine matches the face later,
      * onMatch still opens the door.
      */
-    private fun retried(r: mcv.facepass.types.FacePassRecognitionResult) {
+    private fun retried(r: mcv.facepass.types.FacePassRecognitionResult, job: Job) {
         val d = r.detail ?: return
         val live = !settings.liveness || d.livenessScore >= d.livenessThreshold
         val clearMiss = live && d.searchScore > 0f && d.searchScore < settings.matchThreshold - CLEAR_MISS_MARGIN
@@ -214,7 +218,7 @@ class Recognizer(
         val n = (misses[r.trackId] ?: 0) + 1
         if (misses.size > 50) misses.clear()
         misses[r.trackId] = n
-        if (n == CLEAR_MISSES) listener.onReject(false, r.trackId)
+        if (n == CLEAR_MISSES) listener.onReject(false, r.trackId, attempts[r.trackId] ?: n, System.currentTimeMillis() - job.at)
     }
 
     private fun matchLoop() {
@@ -234,10 +238,12 @@ class Recognizer(
                             // let the same person be recognised again a moment later
                             timer.schedule({ runCatching { engine.handler?.setMessage(r.trackId, 0) } }, 2, TimeUnit.SECONDS)
                         }
-                        FacePassRecognitionState.RECOGNITION_RETRY -> retried(r)
+                        FacePassRecognitionState.RECOGNITION_RETRY -> retried(r, job)
                         FacePassRecognitionState.RECOGNITION_RETRY_EXPIRED -> {
                             val early = (misses.remove(r.trackId) ?: 0) >= CLEAR_MISSES
-                            if (!early) listener.onReject(r.livenessErrorCode == FacePassLivenessErrorCode.LIVENESS_UNPASS_ERROR_CODE, r.trackId)
+                            val tries = attempts.remove(r.trackId) ?: 1
+                            if (!early) listener.onReject(r.livenessErrorCode == FacePassLivenessErrorCode.LIVENESS_UNPASS_ERROR_CODE, r.trackId,
+                                tries, System.currentTimeMillis() - job.at)
                         }
                         else -> {}
                     }
