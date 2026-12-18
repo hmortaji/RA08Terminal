@@ -361,6 +361,7 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
 .dot2{display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:5px;vertical-align:1px;background:var(--d-ok)}
 .dot2.off{background:var(--d-bad)}
 .item small.why{display:block;color:var(--d-warn)}
+.item small.gone{color:var(--d-bad)}
 .item-acts.stack{flex-direction:column;align-items:flex-end;gap:4px}
 .item.tap{cursor:pointer}.item.tap:hover b{color:var(--d-brand)}
 .tag.own{background:rgba(164,106,216,.18);color:#c79af0}
@@ -948,7 +949,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
       <div><h3>Settings stay out of the way</h3><p>There is no visible settings button for visitors. A PIN protects every section, and all controls are at least 44 px tall for gloved or hurried hands.</p></div>
       <div><h3>Sounds carry the answer too</h3><p>A rising chime means the door is open, a falling one means it is not, a repeated note asks the person to check the card, and a soft note says they were already recognised. A short spoken prompt follows. Every control clicks so a press is never in doubt.</p></div>
       <div><h3>Lights repeat the answer</h3><p>The green light above the screen shows while access is granted and the red light for every other result, so the answer reads without looking at the panel. The white light comes on only when the room is dark and someone is there.</p></div>
-      <div><h3>Access rules in Settings, not at the door</h3><p>Access rules has the gateway's default rule and every rule people on this door have as their own, with hours and who follows each. Users shows each person's rule and whether it is open for them now, and a person's page lists their hours for the week. The scan result is unchanged, so visitors never see anyone's schedule.</p></div>
+      <div><h3>Access rules in Settings, not at the door</h3><p>Access rules has the gateway's default rule and every rule people on this door have as their own, with hours and who follows each. Users shows each person's rule and whether it is open for them now, and a person's page lists their hours for the week. With no rule set for the gateway or the person, the door lets them in at any time, so the screens say <b>Always open</b>, with "no rule set" beside it. A rule that is disabled, deleted or not fetched yet refuses the person, shown in red as <b>No access rule</b>. The scan result is unchanged, so visitors never see anyone's schedule.</p></div>
       <div><h3>Failed photos are visible</h3><p>The Users section lists who could not be enrolled and why, so the problem is fixed by a new photo and not discovered at the door.</p></div>
       <div><h3>A voice line per event</h3><p>Every decision has its own spoken message that can be turned off or reworded, in English and Arabic. Names are filled in only where the line asks for <span class="mono">{name}</span>, so a denied stranger never hears someone else's name.</p></div>
       <div><h3>PIN pad escape &amp; change flow</h3><p>Cancel sits bottom-left and backspace bottom-right. Change PIN in General reuses the keypad and asks for the new 4 digits twice.</p></div>
@@ -1009,8 +1010,10 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
       if(state==='pin'){openPin('unlock')}
       else if(state==='sec'){showHub();openSec('users')}
       else if(state==='voice'){showHub();openSec('voice')}
-      else if(state==='rules'){showHub();openSec('rules')}
-      else if(state==='person'){showHub();renderPerson('omar');openSec('person')}
+      else if(state==='rules'||state==='rulesnone'){setNoDefault(state==='rulesnone');showHub();openSec('rules')}
+      else if(state==='personopen'){setNoDefault(true);showHub();renderPerson('jane');openSec('person')}
+      else if(state==='personlost'){showHub();renderPerson('sam');openSec('person')}
+      else if(state==='person'){setNoDefault(false);showHub();renderPerson('omar');openSec('person')}
       else{showHub()}
     }
     lights(); fit();
@@ -1022,7 +1025,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
       loading:[['Online boot','online'],['Gateway offline','offline']],
       saver:[],
       scan:[['Looking','idle'],['Verifying','scan'],['Granted','ok'],['Auth failed','authfail'],['Not recognised','bad'],['Outside hours','hours'],['Access ended','expired'],['Not started yet','notyet'],['Live check failed','live'],['Already recognised','repeat'],['Remote open','remote']],
-      settings:[['Hub','open'],['Section page','sec'],['Access rules','rules'],['Person','person'],['Voice page','voice'],['PIN screen','pin']]
+      settings:[['Hub','open'],['Section page','sec'],['Access rules','rules'],['No default rule','rulesnone'],['Person','person'],['Always-open person','personopen'],['Refused person','personlost'],['Voice page','voice'],['PIN screen','pin']]
     }[name]||[];
     if(!defs.length){el.innerHTML='<span class="lbl">Tap the panel to wake it</span>';return}
     var l=document.createElement('span');l.className='lbl';l.textContent='State';el.appendChild(l);
@@ -1036,7 +1039,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
         else if(name==='scan')setScan(d[1]);
         else if(name==='settings'){
           if(d[1]==='pin'){openPin('unlock')}
-          else{$('#pin').classList.remove('on');d[1]==='sec'?openSec('users'):d[1]==='voice'?openSec('voice'):d[1]==='rules'?openSec('rules'):d[1]==='person'?(renderPerson('omar'),openSec('person')):showHub()}
+          else{$('#pin').classList.remove('on');d[1]==='sec'?openSec('users'):d[1]==='voice'?openSec('voice'):d[1]==='rules'||d[1]==='rulesnone'?(setNoDefault(d[1]==='rulesnone'),openSec('rules')):d[1]==='person'?(setNoDefault(false),renderPerson('omar'),openSec('person')):d[1]==='personopen'?(setNoDefault(true),renderPerson('jane'),openSec('person')):d[1]==='personlost'?(renderPerson('sam'),openSec('person')):showHub()}
         }
       };
       el.appendChild(b);
@@ -1391,47 +1394,61 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
     allday:{name:'24 hours',week:[[0,24],[0,24],[0,24],[0,24],[0,24],[0,24],[0,24]],overrides:[]},
     night:{name:'Night shift',week:[[18,24],[18,24],[18,24],[18,24],[18,24],null,null],overrides:[]}
   };
-  var DEFAULT_RULE='office';
+  /* the gateway may have no default rule: everyone without a rule of their own then enters at any time ("Always open").
+     A rule id the terminal does not hold (disabled, deleted, not fetched) refuses the person. */
+  var OPEN={name:'Always open',none:true,week:[[0,24],[0,24],[0,24],[0,24],[0,24],[0,24],[0,24]],overrides:[]};
+  var noDefault=false;
+  function defRule(){return noDefault?'':'office'}
+  function R(rk){return rk===''?OPEN:RULES[rk]}
   var PEOPLE=[
     {id:'jane',name:'Jane Doe',av:'<span class="av ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#e2b48f;--hr:#4a2e1f;--cl:#6c8fd0"/></svg></span>',status:'ok',rule:null,valid:'No end date'},
     {id:'omar',name:'Omar Al Naqbi',av:'<span class="av ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#b98260;--hr:#1d1712;--cl:#e8e8e8"/></svg></span>',status:'ok',rule:'allday',valid:'No end date'},
     {id:'maria',name:'Maria Kovac',av:'<span class="av ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#efc9a8;--hr:#b0712f;--cl:#8a5c9e"/></svg></span>',status:'bad',why:'Photo too blurred',rule:null,valid:'No end date'},
     {id:'tariq',name:'Tariq Sheikh',av:'<span class="av" style="background:#c6b4f0">TS</span>',status:'warn',why:'Downloading photo',rule:'night',valid:'Until 31 Mar 2027'},
+    {id:'sam',name:'Sam Carter',av:'<span class="av" style="background:#9fd3c7">SC</span>',status:'ok',rule:'contractors',valid:'No end date'},
     {id:'lena',name:'Lena Novak',av:'<span class="av" style="background:#f0a9a0">LN</span>',status:'bad',why:'Face turned away',rule:null,valid:'1 Dec 2026 – 28 Feb 2027'}
   ];
   var STATUS_TAG={ok:'<span class="tag ok">Enrolled</span>',bad:'<span class="tag bad">Rejected</span>',warn:'<span class="tag warn">Pending</span>'};
   function nowDH(){var d=new Date();return {day:(d.getDay()+6)%7,h:d.getHours()+d.getMinutes()/60}}
   function fmtH(h){return ('0'+Math.floor(h)).slice(-2)+':'+('0'+Math.round((h%1)*60)).slice(-2)}
   function hrs(w){return w?fmtH(w[0])+'–'+fmtH(w[1]):'Closed'}
-  function ruleOf(p){return p.rule||DEFAULT_RULE}
-  function isOpen(rk){var n=nowDH(),w=RULES[rk].week[n.day];return !!w&&n.h>=w[0]&&n.h<w[1]}
+  function ruleOf(p){return p.rule||defRule()}
+  function missing(rk){return !R(rk)}
+  function rname(rk){return missing(rk)?'No access rule':R(rk).name}
+  function isOpen(rk){if(missing(rk))return false;var n=nowDH(),w=R(rk).week[n.day];return !!w&&n.h>=w[0]&&n.h<w[1]}
   function nextOpen(rk){
     var n=nowDH();
-    for(var i=0;i<8;i++){var d=(n.day+i)%7,w=RULES[rk].week[d];
+    for(var i=0;i<8;i++){var d=(n.day+i)%7,w=R(rk).week[d];
       if(w&&(i>0||n.h<w[0]))return (i===0?'today':i===1?'tomorrow':DAYS[d])+' '+fmtH(w[0]);}
     return 'not this week';
   }
-  function closesAt(rk){var w=RULES[rk].week[nowDH().day];return w[1]>=24?'midnight':fmtH(w[1])}
+  function closesAt(rk){var w=R(rk).week[nowDH().day];return w[1]>=24?'midnight':fmtH(w[1])}
   function summary(rk){
-    var wk=RULES[rk].week,idx=[];wk.forEach(function(w,i){if(w)idx.push(i)});
+    var wk=R(rk).week,idx=[];wk.forEach(function(w,i){if(w)idx.push(i)});
     if(idx.length===7&&wk.every(function(w){return w[0]===0&&w[1]===24}))return 'Every day, all day';
     var run=idx.every(function(v,i){return i===0||v===idx[i-1]+1});
     var days=idx.length>2&&run?DAYS[idx[0]]+'–'+DAYS[idx[idx.length-1]]:idx.map(function(i){return DAYS[i]}).join(', ');
     return days+' '+hrs(wk[idx[0]]);
   }
   function openTag(rk){return isOpen(rk)?'<span class="tag ok">Open now</span>':'<span class="tag bad">Closed now</span>'}
+  function ruleLine(rk){
+    if(missing(rk))return 'No access rule &middot; refused';
+    if(R(rk).none)return 'Always open &middot; no rule set';
+    return R(rk).name+' &middot; '+(isOpen(rk)?'open':'closed');
+  }
   var usrFilter='all', usrRule=null;
   function renderUsers(){
     var q=$('#usr-search').value.trim().toLowerCase();
     var sh=$('#usr-showing');
-    sh.style.display=usrRule?'':'none';
-    if(usrRule)sh.innerHTML='Showing people on <b>'+RULES[usrRule].name+'</b><span class="lnk" id="usr-clear">Clear &times;</span>';
-    if(usrRule)$('#usr-clear').onclick=function(){usrRule=null;renderUsers()};
+    var filtering=usrRule!==null;
+    sh.style.display=filtering?'':'none';
+    if(filtering)sh.innerHTML='Showing people on <b>'+(usrRule===''?'Always open (no rule)':rname(usrRule))+'</b><span class="lnk" id="usr-clear">Clear &times;</span>';
+    if(filtering)$('#usr-clear').onclick=function(){usrRule=null;renderUsers()};
     $('#usr-list').innerHTML=PEOPLE.map(function(p){
-      var rk=ruleOf(p),on=isOpen(rk);
-      var hide=(q&&p.name.toLowerCase().indexOf(q)===-1)||(usrRule&&rk!==usrRule)||(usrFilter==='own'&&!p.rule)||(usrFilter==='closed'&&on);
+      var rk=ruleOf(p),on=isOpen(rk),gone=missing(rk);
+      var hide=(q&&p.name.toLowerCase().indexOf(q)===-1)||(filtering&&rk!==usrRule)||(usrFilter==='own'&&!p.rule)||(usrFilter==='closed'&&on);
       return '<div class="item tap" data-pid="'+p.id+'" data-name="'+p.name.toLowerCase()+'"'+(hide?' style="display:none"':'')+'>'+p.av+
-        '<div><b>'+p.name+'</b><small><i class="dot2'+(on?'':' off')+'"></i>'+RULES[rk].name+' &middot; '+(on?'open':'closed')+'</small>'+(p.why?'<small class="why">'+p.why+'</small>':'')+'</div>'+
+        '<div><b>'+p.name+'</b><small'+(gone?' class="gone"':'')+'><i class="dot2'+(on?'':' off')+'"></i>'+ruleLine(rk)+'</small>'+(p.why?'<small class="why">'+p.why+'</small>':'')+'</div>'+
         '<span class="item-acts stack">'+STATUS_TAG[p.status]+(p.rule?'<span class="tag own">Own rule</span>':'')+'</span></div>';
     }).join('');
     $$('#usr-list .item').forEach(function(it){it.onclick=function(){renderPerson(it.dataset.pid);openSec('person')}});
@@ -1443,33 +1460,51 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
     usrFilter=pb.dataset.f;renderUsers();
   }});
   (function(){$$('#usrf .pill').forEach(function(x){var on=x.dataset.f==='all';x.style.background=on?'var(--d-brand)':'var(--d-panel)';x.style.color=on?'#04232d':'var(--d-fg)'})})();
+  function hubRules(){
+    var own=Object.keys(RULES).filter(function(k){return k!==defRule()&&PEOPLE.some(function(p){return p.rule===k})}).length;
+    $('#hub-rules-sub').innerHTML=(noDefault?'Default always open':'Default '+RULES[defRule()].name)+' &middot; '+own+' own rule'+(own===1?'':'s');
+  }
   function renderRules(){
     function count(rk){return PEOPLE.filter(function(p){return ruleOf(p)===rk}).length}
+    function foot(rk,isDef){var n=count(rk);return '<div class="rulefoot"><span>'+n+' '+(n===1?'person':'people')+(isDef?' &middot; everyone without an own rule':'')+'</span><span class="lnk">View &rsaquo;</span></div>'}
     function card(rk,isDef){
-      var n=count(rk),ov=RULES[rk].overrides.length;
+      if(R(rk).none)return '<div class="card rulecard" data-rule=""><h4>Gateway default</h4>'+
+        '<div class="rulehead"><b>Always open</b><span class="tag">No rule set</span></div>'+
+        '<div class="rulesub">No access rule is set on this gateway, so people without a rule of their own can enter at any time.</div>'+foot(rk,true)+'</div>';
+      var ov=R(rk).overrides.length;
       return '<div class="card rulecard" data-rule="'+rk+'"><h4>'+(isDef?'Gateway default':'Own rule')+'</h4>'+
-        '<div class="rulehead"><b>'+RULES[rk].name+'</b>'+openTag(rk)+'</div>'+
-        '<div class="rulesub">'+summary(rk)+(ov?' &middot; '+ov+' date override'+(ov>1?'s':''):'')+'</div>'+
-        '<div class="rulefoot"><span>'+n+' '+(n===1?'person':'people')+(isDef?' &middot; everyone without an own rule':'')+'</span><span class="lnk">View &rsaquo;</span></div></div>';
+        '<div class="rulehead"><b>'+R(rk).name+'</b>'+openTag(rk)+'</div>'+
+        '<div class="rulesub">'+summary(rk)+(ov?' &middot; '+ov+' date override'+(ov>1?'s':''):'')+'</div>'+foot(rk,isDef)+'</div>';
     }
-    $('#rules-list').innerHTML=card(DEFAULT_RULE,true)+Object.keys(RULES).filter(function(k){return k!==DEFAULT_RULE}).map(function(k){return card(k,false)}).join('');
+    var lost=PEOPLE.filter(function(p){return p.rule&&missing(p.rule)}).length;
+    $('#rules-list').innerHTML=card(defRule(),true)+Object.keys(RULES).filter(function(k){return k!==defRule()&&count(k)>0}).map(function(k){return card(k,false)}).join('')+
+      (lost?'<div class="card rulecard" data-rule="contractors"><h4>Not on this terminal</h4><div class="rulehead"><b>No access rule</b><span class="tag bad">Refused</span></div>'+
+        '<div class="rulesub">'+lost+' '+(lost===1?'person has':'people have')+' a rule that is disabled, deleted or not fetched yet. The door refuses them until it is back.</div>'+foot('contractors',false)+'</div>':'');
     $$('#rules-list .rulecard').forEach(function(c){c.onclick=function(){usrRule=c.dataset.rule;openSec('users')}});
+    hubRules();
   }
   function renderPerson(pid){
-    var p=PEOPLE.filter(function(x){return x.id===pid})[0]||PEOPLE[0],rk=ruleOf(p),on=isOpen(rk),today=nowDH().day,ov=RULES[rk].overrides;
+    var p=PEOPLE.filter(function(x){return x.id===pid})[0]||PEOPLE[0],rk=ruleOf(p),gone=missing(rk),none=!gone&&!!R(rk).none,on=isOpen(rk),today=nowDH().day,ov=gone?[]:R(rk).overrides;
     var lock=on?'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.500-2"/></svg>':'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+    var head=gone?'No access rule':on?'Can enter now':'Cannot enter now';
+    var sub=gone?'Their rule is disabled, deleted or not on this terminal yet':none?'Any time &middot; no access rule set':on?'Until '+closesAt(rk)+' today':'Next: '+nextOpen(rk);
+    var defName=noDefault?'which is always open (no rule set)':RULES[defRule()].name;
+    var ruleBody=gone?'<p class="hint">The door refuses this person until the rule is enabled again or they get another rule.</p>':
+      none?'<p class="hint">No access rule is set for this person or the gateway, so the door lets them in at any time.</p>':
+      '<div class="hours">'+R(rk).week.map(function(w,d){var t=d===today?' today':'';return '<span class="d'+t+'">'+DAYS[d]+'</span><span class="h'+(w?'':' x')+t+'">'+hrs(w)+(t?' &middot; today':'')+'</span>'}).join('')+'</div>';
     $('#person-body').innerHTML=
       '<div class="prof">'+p.av+'<div><b>'+p.name+'</b>'+STATUS_TAG[p.status]+'</div></div>'+
-      '<div class="access'+(on?'':' off')+'">'+lock+'<div><b>'+(on?'Can enter now':'Cannot enter now')+'</b><span>'+(on?'Until '+closesAt(rk)+' today':'Next: '+nextOpen(rk))+'</span></div></div>'+
-      '<div class="card"><h4>Access rule</h4><div class="rulehead"><b>'+RULES[rk].name+'</b>'+(p.rule?'<span class="tag own">Own rule</span>':'<span class="tag">Gateway default</span>')+'</div>'+
-        (p.rule?'<p class="hint">Replaces the gateway default, '+RULES[DEFAULT_RULE].name+', on this door.</p>':'')+
-        '<div class="hours">'+RULES[rk].week.map(function(w,d){var t=d===today?' today':'';return '<span class="d'+t+'">'+DAYS[d]+'</span><span class="h'+(w?'':' x')+t+'">'+hrs(w)+(t?' &middot; today':'')+'</span>'}).join('')+'</div>'+
+      '<div class="access'+(on?'':' off')+'">'+lock+'<div><b>'+head+'</b><span>'+sub+'</span></div></div>'+
+      '<div class="card"><h4>Access rule</h4><div class="rulehead"><b>'+rname(rk)+'</b>'+(p.rule?'<span class="tag own">Own rule</span>':'<span class="tag">Gateway default</span>')+'</div>'+
+        (p.rule&&!gone?'<p class="hint">Replaces the gateway default, '+defName+', on this door.</p>':'')+
+        ruleBody+
         (ov.length?'<h4>Date overrides</h4>'+ov.map(function(o){return '<div class="ovr"><span class="mono">'+o[0]+'</span><span class="tag '+(o[1].indexOf('Open')===0?'ok':'bad')+'">'+o[1]+'</span></div>'}).join(''):'')+
       '</div>'+
       '<div class="card"><h4>Access period</h4><dl class="kv"><dt>Valid</dt><dd>'+p.valid+'</dd></dl></div>'+
       (p.why?'<div class="note">'+p.why+'. This person is not recognised until a new photo is enrolled.</div>':'')+
       '<p class="hint">Times in UTC+04:00. Change this person\'s rule in the web app, under Users &rarr; Gateways.</p>';
   }
+  function setNoDefault(v){noDefault=v;usrRule=null;renderRules();renderUsers()}
   $('#btn-rules-now').onclick=function(){renderRules();showToast('Fetched 3 access rules from gateway','ok')};
   renderUsers(); renderPerson('omar');
   var enrolledCount=412, needPhotoCount=3;
