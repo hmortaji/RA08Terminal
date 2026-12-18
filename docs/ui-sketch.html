@@ -290,7 +290,7 @@ section h2{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var
 .back:hover,.back:focus-visible{background:var(--d-panel);outline:none}
 .back svg,.chev{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 [dir="rtl"] .back svg,[dir="rtl"] .chev{transform:scaleX(-1)}
-.hub{flex:1;overflow-y:auto;padding:6px 16px 20px;display:none;grid-template-columns:1fr 1fr;gap:10px;align-content:start}
+.hub{flex:1;overflow-y:auto;padding:6px 16px 20px;display:none;grid-template-columns:1fr 1fr;grid-auto-rows:max-content;gap:10px;align-content:start}
 .hub.on{display:grid;animation:hubin .22s ease-out}
 @keyframes hubin{from{opacity:0;transform:scale(.97)}}
 .hubbtn{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:grid;align-content:start;gap:12px;min-height:118px;padding:14px;border-radius:16px;background:var(--d-bg2);border:1px solid var(--d-line);transition:border-color .15s,background .15s}
@@ -358,6 +358,31 @@ input[type=range]{width:100%;accent-color:var(--d-brand);height:32px}
 .hint{font-size:12px;color:var(--d-mute);margin:0}
 .lg b{font-weight:600}.lg small{display:block;color:var(--d-mute);font-size:11.5px}
 .filters{display:flex;gap:6px;flex-wrap:wrap}
+.dot2{display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:5px;vertical-align:1px;background:var(--d-ok)}
+.dot2.off{background:var(--d-bad)}
+.item small.why{display:block;color:var(--d-warn)}
+.item-acts.stack{flex-direction:column;align-items:flex-end;gap:4px}
+.item.tap{cursor:pointer}.item.tap:hover b{color:var(--d-brand)}
+.tag.own{background:rgba(164,106,216,.18);color:#c79af0}
+.tag.on{background:rgba(42,180,238,.16);color:var(--d-brand)}
+.rulecard{cursor:pointer}.rulecard:hover{border-color:var(--d-brand)}
+.rulehead{display:flex;align-items:center;gap:8px}.rulehead b{flex:1;font-size:15px}
+.rulesub{font-size:12.5px;color:var(--d-mute)}
+.rulefoot{display:flex;justify-content:space-between;font-size:12.5px;color:var(--d-mute)}
+.rulefoot .lnk,.lnk{color:var(--d-brand);font-weight:600;cursor:pointer}
+.showing{font-size:12.5px;display:flex;gap:8px;align-items:center}
+.prof{display:flex;gap:14px;align-items:center}.prof .av{width:56px;height:56px;font-size:18px}.prof b{font-size:18px;display:block}
+.access{border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;background:rgba(79,214,164,.12)}
+.access.off{background:rgba(240,112,95,.12)}
+.access svg{width:24px;height:24px;flex:none;fill:none;stroke:var(--d-ok);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.access.off svg{stroke:var(--d-bad)}
+.access b{display:block;font-size:15px;color:var(--d-ok)}.access.off b{color:var(--d-bad)}
+.access span{font-size:12.5px;color:var(--d-mute)}
+.hours{display:grid;grid-template-columns:46px 1fr;gap:5px 10px;font-size:13px}
+.hours .d{color:var(--d-mute);font-family:var(--f-mono);font-size:12.5px}
+.hours .h{font-family:var(--f-mono);font-size:12.5px}.hours .h.x{font-family:var(--f-body);color:var(--d-mute)}
+.hours .today{color:var(--d-brand);font-weight:700}
+.ovr{display:flex;justify-content:space-between;align-items:center;font-size:13px}
 .note{font-size:12px;color:var(--d-warn);background:rgba(243,182,78,.1);border:1px solid rgba(243,182,78,.25);border-radius:10px;padding:8px 10px}
 
 /* pin modal (with Cancel + Backspace icon, supports Unlock & Change PIN) */
@@ -679,12 +704,13 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
             <div class="hub on" id="hub">
               <button class="hubbtn wide" data-open="conn"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><path d="M2 9a14.5 14.5 0 0 1 20 0"/><circle cx="12" cy="19.5" r=".6" fill="currentColor"/></svg></span><span class="ht"><b>Connection</b><small class="mono">gateway-001</small></span><span class="conn online" data-conn></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="users"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.400-5.500 6.500-5.500s5.700 1.900 6.500 5.500"/><path d="M16 4.600a3.400 3.400 0 0 1 0 6.800M18.500 14.800c1.600.8 2.600 2.600 3 5.200"/></svg></span><span class="ht"><b>Users</b><small>412 faces &middot; 3 need a photo</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+              <button class="hubbtn" data-open="rules"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/></svg></span><span class="ht"><b>Access rules</b><small id="hub-rules-sub">Default Office hours &middot; 2 own rules</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="logs"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span><span class="ht"><b>Logs</b><small>Last: Jane Doe &middot; 08:15</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="door"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17M3 21h18"/><circle cx="14.500" cy="12" r=".8" fill="currentColor"/></svg></span><span class="ht"><b>Door</b><small id="hub-door-sub">Relay open for 3 s</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="recog"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M9 9.500v.5M15 9.500v.5M9.500 15a3.500 3.500 0 0 0 5 0"/></svg></span><span class="ht"><b>Recognition</b><small id="hub-rec-sub">Strictness 65 &middot; live check on</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="disp"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span><span class="ht"><b>Display</b><small id="hub-disp-sub">Screensaver after 60 s</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn" data-open="dev"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.500" width="12" height="19" rx="2"/><path d="M10.500 18.500h3"/></svg></span><span class="ht"><b>General</b><small id="hub-gen-sub">RA08 &middot; app 0.1 &middot; logs 30 days</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-              <button class="hubbtn wide" data-open="voice"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M15.500 8.500a5 5 0 0 1 0 7M18.500 5.500a9 9 0 0 1 0 13"/></svg></span><span class="ht"><b>Voice</b><small id="hub-voice">On &middot; 8 of 9 messages</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+              <button class="hubbtn" data-open="voice"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5z"/><path d="M15.500 8.500a5 5 0 0 1 0 7M18.500 5.500a9 9 0 0 1 0 13"/></svg></span><span class="ht"><b>Voice</b><small id="hub-voice">On &middot; 8 of 9 messages</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
               <button class="hubbtn wide" data-open="sys"><span class="hi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1l2.1-2.1M17 7l2.1-2.1"/></svg></span><span class="ht"><b>System</b><small>UTC+04:00 &middot; 24-hour clock &middot; storage, recovery</small></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
             </div>
 
@@ -709,14 +735,23 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
               <button class="dbtn pri" id="btn-enrol-all">Enrol all again</button>
               <div class="two"><div class="stat"><b id="stat-enrolled">412</b><span>Enrolled faces</span></div><div class="stat"><b id="stat-need-photo" style="color:var(--d-warn)">3</b><span>Need a new photo</span></div></div>
               <input class="inp" id="usr-search" placeholder="Search by name" aria-label="Search users">
-              <div class="card"><div class="list" id="usr-list">
-                <div class="item" data-name="jane doe"><span class="av ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#e2b48f;--hr:#4a2e1f;--cl:#6c8fd0"/></svg></span><div><b>Jane Doe</b><small>Always &middot; Office hours</small></div><span class="item-acts"><span class="tag ok">Enrolled</span></span></div>
-                <div class="item" data-name="omar al naqbi"><span class="av ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#b98260;--hr:#1d1712;--cl:#e8e8e8"/></svg></span><div><b>Omar Al Naqbi</b><small>Always &middot; 24 hours</small></div><span class="item-acts"><span class="tag ok">Enrolled</span></span></div>
-                <div class="item" data-name="maria kovac"><span class="av ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#efc9a8;--hr:#b0712f;--cl:#8a5c9e"/></svg></span><div><b>Maria Kovac</b><small>Photo too blurred</small></div><span class="item-acts"><span class="tag bad">Rejected</span></span></div>
-                <div class="item" data-name="tariq sheikh"><span class="av" style="background:#c6b4f0">TS</span><div><b>Tariq Sheikh</b><small>Downloading photo</small></div><span class="item-acts"><span class="tag warn">Pending</span></span></div>
-                <div class="item" data-name="lena novak"><span class="av" style="background:#f0a9a0">LN</span><div><b>Lena Novak</b><small>Face turned away</small></div><span class="item-acts"><span class="tag bad">Rejected</span></span></div>
-              </div></div>
+              <div class="filters" id="usrf">
+                <button class="pill" data-f="all" aria-pressed="true">All</button>
+                <button class="pill" data-f="own" aria-pressed="false">Own rule</button>
+                <button class="pill" data-f="closed" aria-pressed="false">Closed now</button>
+              </div>
+              <div class="showing" id="usr-showing" style="display:none"></div>
+              <div class="card"><div class="list" id="usr-list"></div></div>
+              <p class="hint">Each person shows the access rule they follow on this door and whether it is open for them now. Tap a person for their hours.</p>
             </div>
+
+            <div class="setbody" data-body="rules">
+              <div id="rules-list" style="display:grid;gap:12px"></div>
+              <p class="hint">Times are in the terminal's time zone (UTC+04:00). Rules were fetched at <span class="mono">08:12</span>. They are fetched again when a rule changes, after every users sync and once a day. Rules are edited in the web app.</p>
+              <button class="dbtn" id="btn-rules-now">Fetch rules now</button>
+            </div>
+
+            <div class="setbody" data-body="person" id="person-body"></div>
 
             <div class="setbody" data-body="logs">
               <input class="inp" id="lg-search" placeholder="Search logs by name or event" aria-label="Search logs">
@@ -901,6 +936,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
     <h2>Screen flow</h2>
     <div class="flow"><span class="n">Loading</span><span class="a">all checks pass or gateway offline</span><span class="n">Screensaver</span><span class="a">face or touch</span><span class="n">Scanning</span><span class="a">no face for 60 s</span><span class="n">Screensaver</span></div>
     <div class="flow" style="margin-top:8px"><span class="n">Loading</span><span class="a">no Gateway ID set</span><span class="n">PIN</span><span class="a">correct PIN</span><span class="n">Settings, Connection</span><span class="a">Close</span><span class="n">Scanning</span></div>
+    <div class="flow" style="margin-top:8px"><span class="n">Settings</span><span class="a">Access rules</span><span class="n">Rule</span><span class="a">View</span><span class="n">Users, that rule</span><span class="a">tap a person</span><span class="n">Person</span><span class="a">Back</span><span class="n">Users</span></div>
     <div class="flow" style="margin-top:8px"><span class="n">Scanning</span><span class="a">hold corner (progress ring)</span><span class="n">PIN (Cancel / &#x232B;)</span><span class="a">correct PIN</span><span class="n">Settings</span><span class="a">tap section</span><span class="n">Section page</span><span class="a">Back</span><span class="n">Settings</span><span class="a">Close</span><span class="n">Scanning</span></div>
   </section>
 
@@ -912,6 +948,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
       <div><h3>Settings stay out of the way</h3><p>There is no visible settings button for visitors. A PIN protects every section, and all controls are at least 44 px tall for gloved or hurried hands.</p></div>
       <div><h3>Sounds carry the answer too</h3><p>A rising chime means the door is open, a falling one means it is not, a repeated note asks the person to check the card, and a soft note says they were already recognised. A short spoken prompt follows. Every control clicks so a press is never in doubt.</p></div>
       <div><h3>Lights repeat the answer</h3><p>The green light above the screen shows while access is granted and the red light for every other result, so the answer reads without looking at the panel. The white light comes on only when the room is dark and someone is there.</p></div>
+      <div><h3>Access rules in Settings, not at the door</h3><p>Access rules has the gateway's default rule and every rule people on this door have as their own, with hours and who follows each. Users shows each person's rule and whether it is open for them now, and a person's page lists their hours for the week. The scan result is unchanged, so visitors never see anyone's schedule.</p></div>
       <div><h3>Failed photos are visible</h3><p>The Users section lists who could not be enrolled and why, so the problem is fixed by a new photo and not discovered at the door.</p></div>
       <div><h3>A voice line per event</h3><p>Every decision has its own spoken message that can be turned off or reworded, in English and Arabic. Names are filled in only where the line asks for <span class="mono">{name}</span>, so a denied stranger never hears someone else's name.</p></div>
       <div><h3>PIN pad escape &amp; change flow</h3><p>Cancel sits bottom-left and backspace bottom-right. Change PIN in General reuses the keypad and asks for the new 4 digits twice.</p></div>
@@ -972,6 +1009,8 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
       if(state==='pin'){openPin('unlock')}
       else if(state==='sec'){showHub();openSec('users')}
       else if(state==='voice'){showHub();openSec('voice')}
+      else if(state==='rules'){showHub();openSec('rules')}
+      else if(state==='person'){showHub();renderPerson('omar');openSec('person')}
       else{showHub()}
     }
     lights(); fit();
@@ -983,7 +1022,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
       loading:[['Online boot','online'],['Gateway offline','offline']],
       saver:[],
       scan:[['Looking','idle'],['Verifying','scan'],['Granted','ok'],['Auth failed','authfail'],['Not recognised','bad'],['Outside hours','hours'],['Access ended','expired'],['Not started yet','notyet'],['Live check failed','live'],['Already recognised','repeat'],['Remote open','remote']],
-      settings:[['Hub','open'],['Section page','sec'],['Voice page','voice'],['PIN screen','pin']]
+      settings:[['Hub','open'],['Section page','sec'],['Access rules','rules'],['Person','person'],['Voice page','voice'],['PIN screen','pin']]
     }[name]||[];
     if(!defs.length){el.innerHTML='<span class="lbl">Tap the panel to wake it</span>';return}
     var l=document.createElement('span');l.className='lbl';l.textContent='State';el.appendChild(l);
@@ -997,7 +1036,7 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
         else if(name==='scan')setScan(d[1]);
         else if(name==='settings'){
           if(d[1]==='pin'){openPin('unlock')}
-          else{$('#pin').classList.remove('on');d[1]==='sec'?openSec('users'):d[1]==='voice'?openSec('voice'):showHub()}
+          else{$('#pin').classList.remove('on');d[1]==='sec'?openSec('users'):d[1]==='voice'?openSec('voice'):d[1]==='rules'?openSec('rules'):d[1]==='person'?(renderPerson('omar'),openSec('person')):showHub()}
         }
       };
       el.appendChild(b);
@@ -1257,19 +1296,23 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
   })();
 
   /* settings */
-  var secTitles={conn:'Connection',users:'Users',logs:'Logs',door:'Door',recog:'Recognition',disp:'Display',voice:'Voice',dev:'General',sys:'System'};
+  var secTitles={rules:'Access rules',person:'Person',conn:'Connection',users:'Users',logs:'Logs',door:'Door',recog:'Recognition',disp:'Display',voice:'Voice',dev:'General',sys:'System'};
+  var secParent={person:'users'}, openSecKey=null;
   function openSec(k){
+    openSecKey=k;
+    if(k==='users')renderUsers(); if(k==='rules')renderRules();
     $('#hub').classList.remove('on');
     $$('.setbody').forEach(function(b){b.classList.toggle('on',b.dataset.body===k);if(b.dataset.body===k)b.scrollTop=0});
     $('#set-title').textContent=secTitles[k]; $('#set-back').hidden=false; $('#set-brand').hidden=true;
   }
   function showHub(){
+    openSecKey=null;
     $$('.setbody').forEach(function(b){b.classList.remove('on')});
     $('#hub').classList.add('on');
     $('#set-title').textContent='Settings'; $('#set-back').hidden=true; $('#set-brand').hidden=false;
   }
   $$('#hub .hubbtn').forEach(function(b){b.onclick=function(){openSec(b.dataset.open)}});
-  $('#set-back').onclick=showHub;
+  $('#set-back').onclick=function(){ if(secParent[openSecKey]) openSec(secParent[openSecKey]); else showHub(); };
   $('#set-close').onclick=function(){go('scan',lastScanState)};
 
   $$('.sw').forEach(function(s){
@@ -1340,13 +1383,95 @@ textarea.inp{height:auto;min-height:66px;padding:10px 12px;resize:none;line-heig
     window.__rt=setTimeout(function(){m.style.color='';m.textContent='Relay closed.'},n*1000);
   };
 
-  /* users search */
-  $('#usr-search').oninput=function(){
-    var q=this.value.trim().toLowerCase();
-    $$('#usr-list .item').forEach(function(it){
-      it.style.display=!q||it.dataset.name.indexOf(q)!==-1?'':'none';
-    });
+  /* access rules: the gateway's default rule, and the rules some people have as their own on this door.
+     Hours per day Mon..Sun as [start,end] in hours; null = closed that day. */
+  var DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  var RULES={
+    office:{name:'Office hours',week:[[8,17],[8,17],[8,17],[8,17],[8,17],null,null],overrides:[['2 Dec','Closed all day'],['3 Dec','Closed all day']]},
+    allday:{name:'24 hours',week:[[0,24],[0,24],[0,24],[0,24],[0,24],[0,24],[0,24]],overrides:[]},
+    night:{name:'Night shift',week:[[18,24],[18,24],[18,24],[18,24],[18,24],null,null],overrides:[]}
   };
+  var DEFAULT_RULE='office';
+  var PEOPLE=[
+    {id:'jane',name:'Jane Doe',av:'<span class="av ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#e2b48f;--hr:#4a2e1f;--cl:#6c8fd0"/></svg></span>',status:'ok',rule:null,valid:'No end date'},
+    {id:'omar',name:'Omar Al Naqbi',av:'<span class="av ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#b98260;--hr:#1d1712;--cl:#e8e8e8"/></svg></span>',status:'ok',rule:'allday',valid:'No end date'},
+    {id:'maria',name:'Maria Kovac',av:'<span class="av ph"><svg viewBox="0 0 40 40"><use href="#face" style="--sk:#efc9a8;--hr:#b0712f;--cl:#8a5c9e"/></svg></span>',status:'bad',why:'Photo too blurred',rule:null,valid:'No end date'},
+    {id:'tariq',name:'Tariq Sheikh',av:'<span class="av" style="background:#c6b4f0">TS</span>',status:'warn',why:'Downloading photo',rule:'night',valid:'Until 31 Mar 2027'},
+    {id:'lena',name:'Lena Novak',av:'<span class="av" style="background:#f0a9a0">LN</span>',status:'bad',why:'Face turned away',rule:null,valid:'1 Dec 2026 – 28 Feb 2027'}
+  ];
+  var STATUS_TAG={ok:'<span class="tag ok">Enrolled</span>',bad:'<span class="tag bad">Rejected</span>',warn:'<span class="tag warn">Pending</span>'};
+  function nowDH(){var d=new Date();return {day:(d.getDay()+6)%7,h:d.getHours()+d.getMinutes()/60}}
+  function fmtH(h){return ('0'+Math.floor(h)).slice(-2)+':'+('0'+Math.round((h%1)*60)).slice(-2)}
+  function hrs(w){return w?fmtH(w[0])+'–'+fmtH(w[1]):'Closed'}
+  function ruleOf(p){return p.rule||DEFAULT_RULE}
+  function isOpen(rk){var n=nowDH(),w=RULES[rk].week[n.day];return !!w&&n.h>=w[0]&&n.h<w[1]}
+  function nextOpen(rk){
+    var n=nowDH();
+    for(var i=0;i<8;i++){var d=(n.day+i)%7,w=RULES[rk].week[d];
+      if(w&&(i>0||n.h<w[0]))return (i===0?'today':i===1?'tomorrow':DAYS[d])+' '+fmtH(w[0]);}
+    return 'not this week';
+  }
+  function closesAt(rk){var w=RULES[rk].week[nowDH().day];return w[1]>=24?'midnight':fmtH(w[1])}
+  function summary(rk){
+    var wk=RULES[rk].week,idx=[];wk.forEach(function(w,i){if(w)idx.push(i)});
+    if(idx.length===7&&wk.every(function(w){return w[0]===0&&w[1]===24}))return 'Every day, all day';
+    var run=idx.every(function(v,i){return i===0||v===idx[i-1]+1});
+    var days=idx.length>2&&run?DAYS[idx[0]]+'–'+DAYS[idx[idx.length-1]]:idx.map(function(i){return DAYS[i]}).join(', ');
+    return days+' '+hrs(wk[idx[0]]);
+  }
+  function openTag(rk){return isOpen(rk)?'<span class="tag ok">Open now</span>':'<span class="tag bad">Closed now</span>'}
+  var usrFilter='all', usrRule=null;
+  function renderUsers(){
+    var q=$('#usr-search').value.trim().toLowerCase();
+    var sh=$('#usr-showing');
+    sh.style.display=usrRule?'':'none';
+    if(usrRule)sh.innerHTML='Showing people on <b>'+RULES[usrRule].name+'</b><span class="lnk" id="usr-clear">Clear &times;</span>';
+    if(usrRule)$('#usr-clear').onclick=function(){usrRule=null;renderUsers()};
+    $('#usr-list').innerHTML=PEOPLE.map(function(p){
+      var rk=ruleOf(p),on=isOpen(rk);
+      var hide=(q&&p.name.toLowerCase().indexOf(q)===-1)||(usrRule&&rk!==usrRule)||(usrFilter==='own'&&!p.rule)||(usrFilter==='closed'&&on);
+      return '<div class="item tap" data-pid="'+p.id+'" data-name="'+p.name.toLowerCase()+'"'+(hide?' style="display:none"':'')+'>'+p.av+
+        '<div><b>'+p.name+'</b><small><i class="dot2'+(on?'':' off')+'"></i>'+RULES[rk].name+' &middot; '+(on?'open':'closed')+'</small>'+(p.why?'<small class="why">'+p.why+'</small>':'')+'</div>'+
+        '<span class="item-acts stack">'+STATUS_TAG[p.status]+(p.rule?'<span class="tag own">Own rule</span>':'')+'</span></div>';
+    }).join('');
+    $$('#usr-list .item').forEach(function(it){it.onclick=function(){renderPerson(it.dataset.pid);openSec('person')}});
+  }
+  $('#usr-search').oninput=renderUsers;
+  $$('#usrf .pill').forEach(function(pb){pb.onclick=function(){
+    $$('#usrf .pill').forEach(function(x){x.setAttribute('aria-pressed','false');x.style.background='var(--d-panel)';x.style.color='var(--d-fg)'});
+    pb.setAttribute('aria-pressed','true');pb.style.background='var(--d-brand)';pb.style.color='#04232d';
+    usrFilter=pb.dataset.f;renderUsers();
+  }});
+  (function(){$$('#usrf .pill').forEach(function(x){var on=x.dataset.f==='all';x.style.background=on?'var(--d-brand)':'var(--d-panel)';x.style.color=on?'#04232d':'var(--d-fg)'})})();
+  function renderRules(){
+    function count(rk){return PEOPLE.filter(function(p){return ruleOf(p)===rk}).length}
+    function card(rk,isDef){
+      var n=count(rk),ov=RULES[rk].overrides.length;
+      return '<div class="card rulecard" data-rule="'+rk+'"><h4>'+(isDef?'Gateway default':'Own rule')+'</h4>'+
+        '<div class="rulehead"><b>'+RULES[rk].name+'</b>'+openTag(rk)+'</div>'+
+        '<div class="rulesub">'+summary(rk)+(ov?' &middot; '+ov+' date override'+(ov>1?'s':''):'')+'</div>'+
+        '<div class="rulefoot"><span>'+n+' '+(n===1?'person':'people')+(isDef?' &middot; everyone without an own rule':'')+'</span><span class="lnk">View &rsaquo;</span></div></div>';
+    }
+    $('#rules-list').innerHTML=card(DEFAULT_RULE,true)+Object.keys(RULES).filter(function(k){return k!==DEFAULT_RULE}).map(function(k){return card(k,false)}).join('');
+    $$('#rules-list .rulecard').forEach(function(c){c.onclick=function(){usrRule=c.dataset.rule;openSec('users')}});
+  }
+  function renderPerson(pid){
+    var p=PEOPLE.filter(function(x){return x.id===pid})[0]||PEOPLE[0],rk=ruleOf(p),on=isOpen(rk),today=nowDH().day,ov=RULES[rk].overrides;
+    var lock=on?'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.500-2"/></svg>':'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+    $('#person-body').innerHTML=
+      '<div class="prof">'+p.av+'<div><b>'+p.name+'</b>'+STATUS_TAG[p.status]+'</div></div>'+
+      '<div class="access'+(on?'':' off')+'">'+lock+'<div><b>'+(on?'Can enter now':'Cannot enter now')+'</b><span>'+(on?'Until '+closesAt(rk)+' today':'Next: '+nextOpen(rk))+'</span></div></div>'+
+      '<div class="card"><h4>Access rule</h4><div class="rulehead"><b>'+RULES[rk].name+'</b>'+(p.rule?'<span class="tag own">Own rule</span>':'<span class="tag">Gateway default</span>')+'</div>'+
+        (p.rule?'<p class="hint">Replaces the gateway default, '+RULES[DEFAULT_RULE].name+', on this door.</p>':'')+
+        '<div class="hours">'+RULES[rk].week.map(function(w,d){var t=d===today?' today':'';return '<span class="d'+t+'">'+DAYS[d]+'</span><span class="h'+(w?'':' x')+t+'">'+hrs(w)+(t?' &middot; today':'')+'</span>'}).join('')+'</div>'+
+        (ov.length?'<h4>Date overrides</h4>'+ov.map(function(o){return '<div class="ovr"><span class="mono">'+o[0]+'</span><span class="tag '+(o[1].indexOf('Open')===0?'ok':'bad')+'">'+o[1]+'</span></div>'}).join(''):'')+
+      '</div>'+
+      '<div class="card"><h4>Access period</h4><dl class="kv"><dt>Valid</dt><dd>'+p.valid+'</dd></dl></div>'+
+      (p.why?'<div class="note">'+p.why+'. This person is not recognised until a new photo is enrolled.</div>':'')+
+      '<p class="hint">Times in UTC+04:00. Change this person\'s rule in the web app, under Users &rarr; Gateways.</p>';
+  }
+  $('#btn-rules-now').onclick=function(){renderRules();showToast('Fetched 3 access rules from gateway','ok')};
+  renderUsers(); renderPerson('omar');
   var enrolledCount=412, needPhotoCount=3;
 
   /* logs filter + search + snapshot expand */
