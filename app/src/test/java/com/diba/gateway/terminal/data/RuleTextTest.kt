@@ -94,7 +94,7 @@ class RuleTextTest {
     }
     @Test fun personWithoutRuleAnyTime() {
         val n = RuleText.personNow(person(emptyList()), rules, true, at(2026, 11, 9, 23, 0))
-        assertTrue(n.canEnter); assertEquals("Any time \u00b7 no access rule on this door", n.detail)
+        assertTrue(n.canEnter); assertEquals("Any time \u00b7 no access rule set", n.detail)
     }
     @Test fun rulesNotFetchedLetsInLikeTheDoor() {
         val n = RuleText.personNow(person(), emptyMap(), false, at(2026, 11, 9, 23, 0))

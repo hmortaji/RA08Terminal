@@ -111,7 +111,7 @@ object RuleText {
         return when (Rules.check(access, rules, nowMs)) {
             Rules.Verdict.ALLOWED -> PersonNow(true, "Can enter now", when {
                 !rulesLoaded -> "Any time until the access rules are fetched"
-                rule == null -> "Any time \u00b7 no access rule on this door"
+                rule == null -> "Any time \u00b7 no access rule set"
                 else -> closes(rule, nowMs, clock24)?.let { if (it.startsWith("tomorrow") || it == "end of day") "Until $it" else "Until $it today" } ?: "Any time"
             })
             Rules.Verdict.OUTSIDE_HOURS -> PersonNow(false, "Cannot enter now",

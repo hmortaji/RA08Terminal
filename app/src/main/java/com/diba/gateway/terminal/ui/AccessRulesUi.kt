@@ -69,11 +69,22 @@ private class RuleData(
     fun ruleIdOf(p: PersonRow): String? = p.access?.ruleIds?.firstOrNull()
     /** A rule of the person's own: one that is not the gateway's default. Unknown until the rules are fetched. */
     fun isOwn(p: PersonRow): Boolean = loaded && ruleIdOf(p)?.let { it != defaultId } == true
+    /**
+     * The door refuses this rule: it is not on the terminal, or it is disabled or deleted.
+     * Different from no rule at all, which lets the person in at any time.
+     */
+    fun refuses(id: String?): Boolean = loaded && id != null && rules[id].let { it == null || !it.enabled || it.deleted }
     fun ruleName(id: String?): String = when {
-        id == null -> "No rule"
-        else -> rules[id]?.name?.ifBlank { null } ?: "Unknown rule"
+        id == null -> "Always open"
+        rules[id] == null -> "No access rule"
+        else -> rules[id]!!.name.ifBlank { "Unnamed rule" }
     }
+    /** People whose rule the door refuses, across every such rule id. */
+    fun refusedCount(): Int = counts.filterKeys { it.isNotEmpty() && refuses(it) }.values.sum()
 }
+
+/** The Users filter for people whose rule the door refuses (no real rule id looks like this). */
+const val REFUSED_RULES = "\u0000refused"
 
 private fun readRuleData(core: TerminalCore) = RuleData(
     core.db.rules(), core.settings.defaultRuleId, core.settings.rulesLoadedAt > 0, core.settings.rulesLoadedAt, core.db.peoplePerRule()
@@ -91,7 +102,7 @@ fun accessRulesHubLine(core: TerminalCore): String {
     if (core.settings.rulesLoadedAt == 0L) return "Not fetched yet"
     val d = readRuleData(core)
     val own = d.counts.filterKeys { it.isNotEmpty() && it != d.defaultId }.values.sum()
-    val default = if (d.defaultId.isBlank()) "No default rule" else "Default ${d.ruleName(d.defaultId)}"
+    val default = if (d.defaultId.isBlank()) "Default always open" else "Default ${d.ruleName(d.defaultId)}"
     return "$default \u00b7 $own own ${if (own == 1) "rule" else "rules"}"
 }
 
@@ -110,19 +121,32 @@ fun AccessRulesTab(core: TerminalCore, openUsers: (String) -> Unit) {
     } else {
         val default = d.rules[d.defaultId]
         when {
-            d.defaultId.isBlank() -> Card("Gateway default") {
-                Txt("No default rule", size = 15, weight = FontWeight.SemiBold)
-                Txt("People without a rule of their own can enter at any time.", size = 12, color = T.mute)
-                RuleFoot(d.counts[""] ?: 0, "without a rule") { openUsers("") }
+            d.defaultId.isBlank() -> Card("Gateway default", Modifier.clip(RoundedCornerShape(14.dp)).clickable { Sounds.tap(); openUsers("") }) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Txt("Always open", Modifier.weight(1f), size = 15, weight = FontWeight.SemiBold)
+                    Tag("No rule set", T.mute)
+                }
+                Txt("No access rule is set on this gateway, so people without a rule of their own can enter at any time.", size = 12, color = T.mute)
+                RuleFoot(d.counts[""] ?: 0, "everyone without an own rule") { openUsers("") }
             }
             default == null -> Card("Gateway default") {
                 Txt("The default rule is not on this terminal yet. It is fetched again with the next sync.", size = 13, color = T.warn)
             }
             else -> RuleCard(default, "Gateway default", d.counts[default.id] ?: 0, "everyone without an own rule", now, clock24) { openUsers(default.id) }
         }
-        val own = d.rules.values.filter { it.id != d.defaultId }.sortedBy { it.name.lowercase() }
+        // rules nobody on this door follows are left out; refused rules are counted together below
+        val own = d.rules.values.filter { it.id != d.defaultId && (d.counts[it.id] ?: 0) > 0 && !d.refuses(it.id) }.sortedBy { it.name.lowercase() }
         own.forEach { r -> RuleCard(r, "Own rule", d.counts[r.id] ?: 0, null, now, clock24) { openUsers(r.id) } }
-        if (own.isEmpty()) Txt("Nobody on this door has a rule of their own.", size = 12, color = T.mute)
+        val refused = d.refusedCount()
+        if (refused > 0) Card("Not on this terminal", Modifier.clip(RoundedCornerShape(14.dp)).clickable { Sounds.tap(); openUsers(REFUSED_RULES) }) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Txt("No access rule", Modifier.weight(1f), size = 15, weight = FontWeight.SemiBold)
+                Tag("Refused", T.bad)
+            }
+            Txt("${if (refused == 1) "1 person has" else "$refused people have"} a rule that is disabled, deleted or not fetched yet. The door refuses them until it is back.", size = 12, color = T.mute)
+            RuleFoot(refused, null) { openUsers(REFUSED_RULES) }
+        }
+        if (own.isEmpty() && refused == 0) Txt("Nobody on this door has a rule of their own.", size = 12, color = T.mute)
     }
     val zone = d.rules[d.defaultId]?.timezone ?: d.rules.values.firstOrNull()?.timezone
     Txt(listOfNotNull(
@@ -166,7 +190,8 @@ private fun OpenTag(r: AccessRule, now: Long) = when {
 
 /**
  * People on this terminal with their access rule and whether they can get in now.
- * [ruleFilter]: a rule id to list only its people ("" = people without a rule), set from the Access rules page.
+ * [ruleFilter]: a rule id to list only its people ("" = people without a rule, [REFUSED_RULES] = people whose rule
+ * the door refuses), set from the Access rules page.
  */
 @Composable
 fun UsersTab(core: TerminalCore, ruleFilter: String?, setRuleFilter: (String?) -> Unit, openPerson: (String) -> Unit) {
@@ -190,7 +215,8 @@ fun UsersTab(core: TerminalCore, ruleFilter: String?, setRuleFilter: (String?) -
     val now = System.currentTimeMillis()
     val shown = list.filter { p ->
         val access = p.access ?: return@filter filter == "all" && ruleFilter == null
-        (ruleFilter == null || (d.ruleIdOf(p) ?: "") == ruleFilter) && when (filter) {
+        val id = d.ruleIdOf(p)
+        (ruleFilter == null || (if (ruleFilter == REFUSED_RULES) d.refuses(id) else (id ?: "") == ruleFilter)) && when (filter) {
             "own" -> d.isOwn(p)
             "closed" -> !RuleText.personNow(access, d.rules, d.loaded, now, clock24).canEnter
             else -> true
@@ -208,7 +234,7 @@ fun UsersTab(core: TerminalCore, ruleFilter: String?, setRuleFilter: (String?) -
     if (ruleFilter != null) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Txt("Showing: ", size = 12, color = T.mute)
-            Txt(if (ruleFilter.isEmpty()) "People without a rule" else d.ruleName(ruleFilter), Modifier.weight(1f, fill = false), size = 12, weight = FontWeight.SemiBold, maxLines = 1)
+            Txt(when (ruleFilter) { "" -> "Always open (no rule)"; REFUSED_RULES -> "No access rule"; else -> d.ruleName(ruleFilter) }, Modifier.weight(1f, fill = false), size = 12, weight = FontWeight.SemiBold, maxLines = 1)
             Txt("Clear \u2715", Modifier.clip(RoundedCornerShape(8.dp)).clickable { Sounds.tap(); setRuleFilter(null) }.padding(horizontal = 6.dp, vertical = 4.dp),
                 size = 12, color = T.brand, weight = FontWeight.SemiBold)
         }
@@ -240,9 +266,15 @@ private fun PersonListRow(core: TerminalCore, p: PersonRow, hasPhoto: Boolean, d
         else -> {
             val ruleId = d.ruleIdOf(p)
             val state = if (pn.canEnter) "open" else if (pn.title == "Cannot enter now") "closed" else pn.title.lowercase()
-            "${if (ruleId == null) "Any time" else d.ruleName(ruleId)} \u00b7 $state"
+            when {
+                d.refuses(ruleId) -> "No access rule \u00b7 refused"
+                // the person's own dates can still refuse them; otherwise no rule means any time
+                ruleId == null -> if (pn.canEnter) "Always open \u00b7 no rule set" else "Always open \u00b7 $state"
+                else -> "${d.ruleName(ruleId)} \u00b7 $state"
+            }
         }
     }
+    val lineColor = when { d.refuses(d.ruleIdOf(p)) -> T.bad; d.isOwn(p) -> OWN; else -> T.mute }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { Sounds.tap(); onClick() }.padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PersonAvatar(core, p, hasPhoto, 38.dp)
@@ -250,7 +282,7 @@ private fun PersonListRow(core: TerminalCore, p: PersonRow, hasPhoto: Boolean, d
             Txt(p.name, size = 14, weight = FontWeight.SemiBold, maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (pn != null && d.loaded) Box(Modifier.padding(end = 6.dp).size(7.dp).clip(CircleShape).background(if (pn.canEnter) T.ok else T.bad))
-                Txt(line, size = 12, color = if (d.isOwn(p)) OWN else T.mute, maxLines = 1)
+                Txt(line, size = 12, color = lineColor, maxLines = 1)
             }
             // a photo problem stays visible: it is why the person is not recognised at all
             if (p.status != "enrolled") Txt(p.detail, size = 12, color = T.warn, maxLines = 1)
@@ -333,15 +365,28 @@ fun PersonTab(core: TerminalCore, personId: String) {
     Card("Access rule") {
         when {
             !d.loaded -> Txt("The access rules have not been fetched yet. Until they are, the door lets this person in at any time.", size = 13, color = T.mute)
-            ruleId == null -> Txt("No access rule. This person can enter at any time.", size = 13, color = T.mute)
-            rule == null -> Txt("Their rule is not on this terminal yet. It is fetched again with the next sync; until then the door does not let them in.", size = 13, color = T.warn)
+            ruleId == null -> {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Txt("Always open", Modifier.weight(1f), size = 15, weight = FontWeight.SemiBold)
+                    Tag("Gateway default", T.mute)
+                }
+                Txt("No access rule is set for this person or the gateway, so the door lets them in at any time.", size = 12, color = T.mute)
+            }
+            rule == null -> {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Txt("No access rule", Modifier.weight(1f), size = 15, weight = FontWeight.SemiBold, color = T.bad)
+                    if (d.isOwn(p)) Tag("Own rule", OWN) else Tag("Gateway default", T.mute)
+                }
+                Txt("Their rule is disabled, deleted or not on this terminal yet. The door refuses this person until it is enabled again or they get another rule.", size = 12, color = T.mute)
+            }
             else -> {
                 val own = d.isOwn(p)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Txt(rule.name.ifBlank { "Unnamed rule" }, Modifier.weight(1f), size = 15, weight = FontWeight.SemiBold, maxLines = 2)
                     if (own) Tag("Own rule", OWN) else Tag("Gateway default", T.mute)
                 }
-                if (own && d.defaultId.isNotBlank()) Txt("Replaces the gateway default, ${d.ruleName(d.defaultId)}, on this door.", size = 12, color = T.mute)
+                if (own) Txt(if (d.defaultId.isBlank()) "Replaces the gateway default, which is always open (no rule set), on this door."
+                    else "Replaces the gateway default, ${d.ruleName(d.defaultId)}, on this door.", size = 12, color = T.mute)
                 if (!rule.enabled || rule.deleted) Txt("This rule is disabled, so the door does not let this person in.", size = 12, color = T.warn)
                 WeekHours(rule, now, clock24)
                 val ruleWindow = listOfNotNull(rule.activeFrom?.let { "from ${RuleText.date(it)}" }, rule.activeTo?.let { "until ${RuleText.date(it)}" })
