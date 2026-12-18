@@ -122,6 +122,8 @@ class TerminalCore(val app: Application) {
 
     @Volatile private var lastActivity = System.currentTimeMillis()
     @Volatile private var faceSince = 0L
+    /** When the current face first stood in the oval, before its hold-still wait; 0 when none is there. For the timing in the log. */
+    @Volatile private var settleSince = 0L
     @Volatile private var decided = false
     /** Faces in the engine when the current face appeared. With none, there is nothing to match, so the answer is given at once. */
     @Volatile private var enrolledAtFace = -1
@@ -134,7 +136,10 @@ class TerminalCore(val app: Application) {
 
     private val recognizer = Recognizer(engine, settings, { camera.rotation }, { camera.uprightRotation }, object : Recognizer.Listener {
         override fun onFaces(count: Int, presence: Recognizer.Presence) = faces(count, presence)
-        override fun onMatch(tokenHex: String, score: Float, trackId: Long) { scope.launch(Dispatchers.IO) { matched(tokenHex, score) } }
+        override fun onMatch(tokenHex: String, score: Float, trackId: Long, attempts: Int, engineMs: Long) {
+            val t = Timing(settleSince, faceSince, System.currentTimeMillis(), attempts, engineMs)
+            scope.launch(Dispatchers.IO) { matched(tokenHex, score, t) }
+        }
         override fun onReject(liveness: Boolean, trackId: Long) { scope.launch(Dispatchers.IO) { rejected(liveness) } }
     })
     val camera: CameraSource = CameraSource({ displayDegrees() }) { data, w, h -> recognizer.offerFrame(data, w, h); measureLight(data, w, h) }
@@ -364,6 +369,8 @@ class TerminalCore(val app: Application) {
         val inOval = presence == Recognizer.Presence.READY
         _holding.value = presence == Recognizer.Presence.SETTLING
         _crowded.value = presence == Recognizer.Presence.CROWDED
+        val inPlace = presence == Recognizer.Presence.SETTLING || presence == Recognizer.Presence.READY
+        if (!inPlace) settleSince = 0L else if (settleSince == 0L) settleSince = now
         if (count > 0) {
             lastActivity = now
             if (_screen.value == Screen.SAVER) setScreen(Screen.SCAN)
@@ -379,7 +386,26 @@ class TerminalCore(val app: Application) {
     /** The scan screen reports where it draws the face guide, so only faces inside it are matched. */
     fun setOval(o: OvalGate.Oval) { recognizer.oval = o }
 
-    private fun matched(token: String, score: Float) {
+    /**
+     * How long a match took, from the face standing in the oval to the door. Times are clock readings, 0 when unknown.
+     * [settledAt]: first in the oval; [readyAt]: hold-still wait over, matching starts; [matchedAt]: the engine matched.
+     */
+    class Timing(val settledAt: Long, val readyAt: Long, val matchedAt: Long, val attempts: Int, val engineMs: Long) {
+        /** For the log, e.g. "1.4 s: hold 0.6 s, match 0.8 s, 2 tries". */
+        fun text(doneAt: Long): String {
+            fun s(ms: Long) = String.format(java.util.Locale.ENGLISH, "%.1f s", ms / 1000.0)
+            val start = if (settledAt > 0) settledAt else readyAt
+            if (start <= 0) return ""
+            val parts = listOfNotNull(
+                if (settledAt > 0 && readyAt >= settledAt) "hold ${s(readyAt - settledAt)}" else null,
+                if (readyAt > 0) "match ${s(matchedAt - readyAt)}" else null,
+                "$attempts ${if (attempts == 1) "try" else "tries"}"
+            )
+            return "${s(doneAt - start)}: ${parts.joinToString(", ")}"
+        }
+    }
+
+    private fun matched(token: String, score: Float, timing: Timing? = null) {
         val now = System.currentTimeMillis()
         if (now - lastGrantAt < settings.relaySeconds * 1000L + 1000) return
         decided = true
@@ -401,7 +427,9 @@ class TerminalCore(val app: Application) {
                 val opened = door.open(settings.relaySeconds)
                 lastGrantAt = now
                 _scan.value = ScanUi.Granted(person.name, score.toInt(), settings.relaySeconds, now, settings.showName, person.personId)
-                logEvent("face_granted", person.personId, person.name, score, null, opened)
+                val took = timing?.text(System.currentTimeMillis())
+                if (!took.isNullOrEmpty()) Log.i("Timing", "granted ${person.personId} in $took, engine ${timing.engineMs} ms on the last try")
+                logEvent("face_granted", person.personId, person.name, score, null, opened, took)
             }
             else -> {
                 // with names hidden, the detail line says what happened without saying who
@@ -433,13 +461,14 @@ class TerminalCore(val app: Application) {
         logEvent(type, personId, who, score, reason, false)
     }
 
-    private fun logEvent(type: String, personId: String?, who: String, score: Float, reason: String?, opened: Boolean) {
+    private fun logEvent(type: String, personId: String?, who: String, score: Float, reason: String?, opened: Boolean, took: String? = null) {
         val id = UUID.randomUUID().toString()
         val payload = JSONObject().put("eventId", id).put("occurredAt", Instant.now().toString()).put("type", type)
             .put("personId", personId ?: JSONObject.NULL).put("score", score.toDouble()).put("reason", reason ?: JSONObject.NULL)
             .put("doorOpened", opened).put("snapshot", JSONObject.NULL)
         val granted = type == "face_granted"
-        val detail = if (granted) "Door ${if (opened) "opened" else "did not open"} · score ${score.toInt()}" else (reason ?: "").replace('_', ' ').replaceFirstChar { it.uppercase() }
+        val detail = (if (granted) "Door ${if (opened) "opened" else "did not open"} · score ${score.toInt()}" else (reason ?: "").replace('_', ' ').replaceFirstChar { it.uppercase() }) +
+            (if (took.isNullOrEmpty()) "" else " · $took")
         // the camera picture of the person at the door, kept with the log entry
         val snapshot = recognizer.snapshotJpeg()?.let { runCatching { photos.saveSnapshot(id, it) }.getOrNull() }
         db.addLog(if (granted) "ok" else "bad", who, detail, id, payload.toString(), snapshot)

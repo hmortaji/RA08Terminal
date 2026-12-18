@@ -9,7 +9,11 @@ import kotlin.math.max
  *  - centred inside the oval shown on screen,
  *  - big enough to fill a fair part of the oval (the person is close),
  *  - turned towards the camera,
- *  - and stay so, without moving much, for [DWELL_MS].
+ *  - and stay so, without moving quickly, for [DWELL_MS].
+ *
+ * Moving quickly means the face centre moved more than [MAX_DRIFT] within the last [DRIFT_WINDOW_MS]. Someone walking
+ * past moves that far in a fraction of a second; someone stepping up and settling drifts slowly, and their wait goes on
+ * instead of starting again with each small step.
  *
  * Face boxes come in the camera frame. They are turned upright with the same rotation as the log snapshot. The
  * screen shows that picture mirrored, and some boards turn the other way, so the oval and its mirror image both
@@ -28,8 +32,10 @@ object OvalGate {
     const val MAX_TURN = 25f
     /** How long a face must stay in the oval before it is matched. */
     const val DWELL_MS = 600L
-    /** How far the face centre may move during the dwell, as a share of the picture width. */
+    /** How far the face centre may move within [DRIFT_WINDOW_MS], as a share of the picture width. */
     const val MAX_DRIFT = 0.08f
+    /** The stretch of time [MAX_DRIFT] is measured over. */
+    const val DRIFT_WINDOW_MS = 300L
 
     data class Spot(val nx: Float, val ny: Float, val size: Float)
 
@@ -79,18 +85,22 @@ object OvalGate {
 
     /** Follows each face track over time. Not thread safe: used by the frame thread only. */
     class Dwell {
-        private class Seen(val since: Long, val first: Spot)
+        private class Seen(val since: Long) { val recent = ArrayDeque<Pair<Long, Spot>>() }
         private val tracks = HashMap<Long, Seen>()
 
-        /** True once [trackId] has been in place long enough. A frame out of place starts the wait again. */
+        /** True once [trackId] has been in place long enough. A frame out of place, or a quick move, starts the wait again. */
         fun ready(trackId: Long, ok: Boolean, s: Spot, now: Long): Boolean {
             if (!ok) { tracks.remove(trackId); return false }
-            val seen = tracks[trackId]
-            if (seen == null || abs(s.nx - seen.first.nx) > MAX_DRIFT || abs(s.ny - seen.first.ny) > MAX_DRIFT) {
-                if (tracks.size > 20) tracks.clear()
-                tracks[trackId] = Seen(now, s)
-                return false
+            var seen = tracks[trackId]
+            if (seen != null) {
+                while (seen.recent.isNotEmpty() && now - seen.recent.first().first > DRIFT_WINDOW_MS) seen.recent.removeFirst()
+                if (seen.recent.any { (_, p) -> abs(s.nx - p.nx) > MAX_DRIFT || abs(s.ny - p.ny) > MAX_DRIFT }) seen = null
             }
+            if (seen == null) {
+                if (tracks.size > 20) tracks.clear()
+                seen = Seen(now); tracks[trackId] = seen
+            }
+            seen.recent.addLast(now to s)
             return now - seen.since >= DWELL_MS
         }
 

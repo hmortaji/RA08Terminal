@@ -30,7 +30,8 @@ class Recognizer(
     interface Listener {
         /** [presence]: whether a face is settling in the guide or held there long enough to match (see [OvalGate]). */
         fun onFaces(count: Int, presence: Presence)
-        fun onMatch(tokenHex: String, score: Float, trackId: Long)
+        /** [attempts]: match attempts sent for this face; [engineMs]: how long the engine took on the attempt that matched. */
+        fun onMatch(tokenHex: String, score: Float, trackId: Long, attempts: Int, engineMs: Long)
         fun onReject(liveness: Boolean, trackId: Long)
     }
 
@@ -53,7 +54,7 @@ class Recognizer(
     enum class Presence { NONE, SETTLING, READY, CROWDED }
 
     /** [trackId]: the one face this job may match; -1 when the oval check is off. */
-    private class Job(val message: ByteArray, val opts: Array<FacePassTrackOptions?>, val trackId: Long)
+    private class Job(val message: ByteArray, val opts: Array<FacePassTrackOptions?>, val trackId: Long, val at: Long = System.currentTimeMillis())
 
     @Volatile var enabled = false
     /** The guide as the scan screen draws it, in the upright camera picture. */
@@ -66,7 +67,10 @@ class Recognizer(
     private var frameW = 0; private var frameH = 0
     private val frameReady = Semaphore(0)
     @Volatile private var frameBusy = false
-    private val jobs = ArrayBlockingQueue<Job>(3)
+    // one waiting attempt at most: a newer frame replaces it, so the engine never works through frames already out of date
+    private val jobs = ArrayBlockingQueue<Job>(1)
+    // match attempts sent per face track, for the timing in the log
+    private val attempts = java.util.concurrent.ConcurrentHashMap<Long, Int>()
     private val timer = Executors.newSingleThreadScheduledExecutor()
     private var feedThread: Thread? = null
     private var matchThread: Thread? = null
@@ -122,7 +126,8 @@ class Recognizer(
                             opts[i] = FacePassTrackOptions(images[i].trackId, settings.matchThreshold.toFloat(),
                                 settings.livenessThreshold.toFloat(), 85f, -1f)
                         }
-                        jobs.offer(Job(det.message, opts, track)); lastJob = System.currentTimeMillis()
+                        jobs.clear(); jobs.offer(Job(det.message, opts, track)); lastJob = System.currentTimeMillis()
+                        images.forEach { attempts.merge(it.trackId, 1, Int::plus) }
                     }
                 }
             } catch (e: InterruptedException) {
@@ -137,7 +142,7 @@ class Recognizer(
     private fun presence(det: mcv.facepass.types.FacePassDetectionResult?, rot: Int): Presence {
         val faces = det?.faceList
         readyTrack = -1L
-        if (faces.isNullOrEmpty()) { dwell.clear(); return Presence.NONE }
+        if (faces.isNullOrEmpty()) { dwell.clear(); attempts.clear(); return Presence.NONE }
         if (!settings.ovalOnly) return Presence.READY
         val now = System.currentTimeMillis()
         val o = oval
@@ -224,7 +229,8 @@ class Recognizer(
                     when (r.recognitionState) {
                         FacePassRecognitionState.RECOGNITION_PASS -> {
                             misses.remove(r.trackId)
-                            listener.onMatch(hex(r.faceToken), r.detail?.searchScore ?: 0f, r.trackId)
+                            listener.onMatch(hex(r.faceToken), r.detail?.searchScore ?: 0f, r.trackId,
+                                attempts.remove(r.trackId) ?: 1, System.currentTimeMillis() - job.at)
                             // let the same person be recognised again a moment later
                             timer.schedule({ runCatching { engine.handler?.setMessage(r.trackId, 0) } }, 2, TimeUnit.SECONDS)
                         }

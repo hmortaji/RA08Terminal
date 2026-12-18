@@ -49,6 +49,19 @@ class OvalGateTest {
         // the face crosses the picture, about 10% of its width every 100 ms
         for (i in 0..9) assertFalse(d.ready(2, true, face(80 + i * 70, centre, 300), i * 100L))
     }
+    @Test fun slowSettlingKeepsTheWaitGoing() {
+        // stepping up and settling: the face drifts about 2% of the width every 100 ms, 14% in all
+        val d = OvalGate.Dwell()
+        val ready = (0..7).map { i -> d.ready(4, true, face(300 + i * 13, centre, 300), i * 100L) }
+        assertFalse(ready[5]); assertTrue(ready[6]); assertTrue(ready[7])
+    }
+    @Test fun aQuickMoveStartsAgain() {
+        val d = OvalGate.Dwell()
+        d.ready(5, true, face(300, centre, 300), 0); d.ready(5, true, face(300, centre, 300), 500)
+        // 10% of the width in 100 ms
+        assertFalse(d.ready(5, true, face(364, centre, 300), 600)); assertFalse(d.ready(5, true, face(364, centre, 300), 1100))
+        assertTrue(d.ready(5, true, face(364, centre, 300), 1250))
+    }
     @Test fun leavingTheOvalStartsAgain() {
         val d = OvalGate.Dwell(); val s = face(360, centre, 300)
         d.ready(3, true, s, 0); d.ready(3, false, s, 400)
