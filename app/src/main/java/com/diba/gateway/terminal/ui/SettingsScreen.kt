@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -298,6 +299,8 @@ private fun LogsTab(core: TerminalCore) {
     var query by remember { mutableStateOf("") }
     val fb = LocalFeedback.current
     val info by core.sync.info.collectAsState()
+    var flip by remember { mutableStateOf(core.settings.flipLogPhotos) }
+    val turn = if (flip) 180f else 0f
     LaunchedEffect(filter, query) { while (true) { rows = withContext(Dispatchers.IO) { core.db.logs(filter, query = query) }; delay(1500) } }
     Field("", query, { query = it }, hint = "Search logs by name or event")
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -314,15 +317,15 @@ private fun LogsTab(core: TerminalCore) {
                     Txt(fmt(r.ts, "HH:mm"), size = 12, color = T.mute, mono = true)
                     Txt(fmt(r.ts, "d MMM"), size = 10, color = T.mute, mono = true)
                 }
-                if (snap != null) StoredPicture(core.photos, { core.photos.snapshotFile(snap) }, snap, 120, Modifier.size(36.dp).clip(RoundedCornerShape(8.dp))) {
+                if (snap != null) StoredPicture(core.photos, { core.photos.snapshotFile(snap) }, snap, 120, Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)).rotate(turn)) {
                     Box(Modifier.fillMaxSize().background(T.line))
                 }
-                Column(Modifier.weight(1f)) { Txt(r.title, size = 13, weight = FontWeight.SemiBold, maxLines = 1); Txt(r.detail, size = 11, color = T.mute, maxLines = 1) }
+                Column(Modifier.weight(1f)) { Txt(r.title, size = 13, weight = FontWeight.SemiBold, maxLines = 1); Txt(r.detail, size = 11, color = T.mute, maxLines = 2) }
                 when (r.kind) { "ok" -> Tag("Granted", T.ok); "bad" -> Tag("Denied", T.bad); else -> Tag("System", T.mute) }
             }
             // tapping an entry with a snapshot shows the picture full width
             if (snap != null && open == r.id) StoredPicture(core.photos, { core.photos.snapshotFile(snap) }, snap, 720,
-                Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(12.dp))) {
+                Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(12.dp)).rotate(turn)) {
                 Txt("Snapshot no longer available", size = 12, color = T.mute)
             }
         }
@@ -330,6 +333,9 @@ private fun LogsTab(core: TerminalCore) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Txt("${info.eventsWaiting} events waiting to upload", size = 12, color = T.mute)
         DButton("Upload now", { core.sync.syncNow(); fb.toast("Uploading waiting events") }, small = true)
+    }
+    ToggleRow("Turn photos upside down", "For terminals whose log photos come out upside down. Turns the photos already logged too", flip) {
+        flip = it; core.settings.flipLogPhotos = it
     }
     val days = core.settings.logRetentionDays
     Note("Entries and snapshots are deleted after ${if (days == 365) "1 year" else "$days days"}, even if not uploaded. Change this under General, Keep logs.")
