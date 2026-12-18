@@ -138,17 +138,34 @@ class Db(ctx: Context) : SQLiteOpenHelper(ctx, "terminal.db", null, 3) {
     @Synchronized fun enrolledCount(): Int = scalar("SELECT COUNT(DISTINCT person_id) FROM face WHERE status='enrolled'")
     @Synchronized fun problemCount(): Int = scalar("SELECT COUNT(DISTINCT person_id) FROM face WHERE status IN ('rejected','download_failed','error')")
 
-    @Synchronized fun people(query: String): List<PersonRow> = ArrayList<PersonRow>().also { l ->
-        val q = "%${query.trim()}%"
+    @Synchronized fun people(query: String): List<PersonRow> =
+        personRows("p.name LIKE ? ORDER BY p.name COLLATE NOCASE LIMIT 200", "%${query.trim()}%")
+
+    /** One person, as the Users list shows them. */
+    @Synchronized fun personRow(id: String): PersonRow? = personRows("p.person_id=?", id).firstOrNull()
+
+    private fun personRows(where: String, arg: String): List<PersonRow> = ArrayList<PersonRow>().also { l ->
         readableDatabase.rawQuery(
-            "SELECT p.person_id,p.name,p.status," +
+            "SELECT p.person_id,p.name,p.status,p.valid_from,p.valid_to,p.rules," +
             " (SELECT CASE WHEN SUM(f.status='enrolled')>0 THEN 'enrolled' WHEN SUM(f.status IN('rejected','error','download_failed'))>0 THEN 'rejected' WHEN COUNT(f.photo_id)=0 THEN 'nophoto' ELSE 'pending' END FROM face f WHERE f.person_id=p.person_id)," +
             " (SELECT f.reason FROM face f WHERE f.person_id=p.person_id AND f.reason IS NOT NULL LIMIT 1)" +
-            " FROM person p WHERE p.name LIKE ? ORDER BY p.name COLLATE NOCASE LIMIT 200", arrayOf(q)).use {
+            " FROM person p WHERE " + where, arrayOf(arg)).use {
             while (it.moveToNext()) {
-                val st = it.getString(3) ?: "nophoto"; val reason = it.getString(4) ?: ""
+                val st = it.getString(6) ?: "nophoto"; val reason = it.getString(7) ?: ""
                 val detail = when (st) { "rejected" -> reasonText(reason); "pending" -> "Downloading photo"; "nophoto" -> "No photo yet"; else -> if (it.getString(2).equals("active", true)) "Active" else "Not active" }
-                l.add(PersonRow(it.getString(0), it.getString(1) ?: "", detail, st, reason))
+                val access = PersonAccess(it.getString(0), it.getString(1) ?: "", it.getString(2) ?: "active", it.getString(3), it.getString(4),
+                    (it.getString(5) ?: "").split(",").filter { s -> s.isNotBlank() })
+                l.add(PersonRow(it.getString(0), it.getString(1) ?: "", detail, st, reason, access))
+            }
+        }
+    }
+
+    /** How many people follow each rule id; people with no rule are counted under "". */
+    @Synchronized fun peoplePerRule(): Map<String, Int> = HashMap<String, Int>().also { m ->
+        readableDatabase.rawQuery("SELECT rules, COUNT(*) FROM person GROUP BY rules", null).use { c ->
+            while (c.moveToNext()) {
+                val ids = (c.getString(0) ?: "").split(',').filter(String::isNotBlank)
+                if (ids.isEmpty()) m[""] = (m[""] ?: 0) + c.getInt(1) else ids.forEach { id -> m[id] = (m[id] ?: 0) + c.getInt(1) }
             }
         }
     }

@@ -189,13 +189,14 @@ class SyncManager(
         val due = rulesWanted || now - rulesFetchedAt > 86_400_000L
         if (!due || now - rulesFailedAt < 300_000L) return
         rulesWanted = false
-        val list = try { api.accessRules() } catch (e: Exception) {
+        val response = try { api.accessRules() } catch (e: Exception) {
             if (rulesFailedAt == 0L) db.addLog("sys", "Access rules not fetched", e.message ?: e.javaClass.simpleName)
             rulesWanted = true; rulesFailedAt = now
             throw e
         }
-        val parsed = list.mapNotNull { o -> runCatching { Rules.parseRule(o) }.getOrNull()?.let { it.id to o } }
+        val parsed = response.rules.mapNotNull { o -> runCatching { Rules.parseRule(o) }.getOrNull()?.let { it.id to o } }
         db.replaceRules(parsed)
+        settings.defaultRuleId = response.defaultRuleId ?: ""
         rulesFetchedAt = now; rulesFailedAt = 0L; settings.rulesLoadedAt = now
         db.addLog("sys", "Access rules fetched", "${parsed.size} rules")
         // a person names a rule this gateway did not send: the users list is older than the rules, so fetch it again

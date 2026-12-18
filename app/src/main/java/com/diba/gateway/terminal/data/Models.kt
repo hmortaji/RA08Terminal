@@ -17,7 +17,8 @@ sealed class ScanUi {
     data class Repeat(val personId: String, val name: String, val showName: Boolean, val until: Long, val at: Long) : ScanUi()
 }
 
-data class PersonRow(val personId: String, val name: String, val detail: String, val status: String, val reason: String)
+/** [access]: the person's door data (status, valid dates, rule), for showing their rule in Settings. */
+data class PersonRow(val personId: String, val name: String, val detail: String, val status: String, val reason: String, val access: PersonAccess? = null)
 data class LogRow(val id: Long, val ts: Long, val kind: String, val title: String, val detail: String, val snapshot: String? = null)
 
 /** An access rule as the gateway sends it. [weekly] null means any time; a day missing from it is closed. */

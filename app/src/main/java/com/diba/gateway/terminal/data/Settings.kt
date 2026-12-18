@@ -130,6 +130,8 @@ class Settings(private val ctx: Context) {
     var lastSyncAt: Long get() = p.getLong("lastSyncAt", 0L); set(v) = put("lastSyncAt", v)
     /** Set after the first successful access-rules fetch. Until then rules are not enforced (a gateway without the endpoint). */
     var rulesLoadedAt: Long get() = p.getLong("rulesLoadedAt", 0L); set(v) = put("rulesLoadedAt", v)
+    /** The gateway's default access rule (defaultAccessRuleId of the access-rules call); empty when it has none. */
+    var defaultRuleId: String get() = s("defaultRuleId", ""); set(v) = put("defaultRuleId", v)
 
     /** Gateway ID entered and server known. */
     val isConfigured: Boolean get() = gatewayId.isNotBlank() && serverUrl.isNotBlank()

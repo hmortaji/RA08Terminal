@@ -54,7 +54,6 @@ import com.diba.gateway.terminal.core.TerminalCore
 import com.diba.gateway.terminal.data.LinkState
 import com.diba.gateway.terminal.net.IotLink
 import com.diba.gateway.terminal.data.LogRow
-import com.diba.gateway.terminal.data.PersonRow
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.key
@@ -85,17 +84,23 @@ import java.util.Date
 import java.util.Locale
 
 private val SECTIONS = listOf(
-    "conn" to "Connection", "users" to "Users", "logs" to "Logs", "door" to "Door", "recog" to "Recognition", "disp" to "Display", "voice" to "Voice", "gen" to "General", "sys" to "System"
+    "conn" to "Connection", "users" to "Users", "rules" to "Access rules", "logs" to "Logs", "door" to "Door", "recog" to "Recognition", "disp" to "Display", "voice" to "Voice", "gen" to "General", "sys" to "System"
 )
 private const val CHEVRON = "M9 6l6 6-6 6"
+/** Section key of a person's page: this prefix and their person id. */
+private const val PERSON = "person:"
 private const val BACK = "M15 6l-6 6 6 6"
 
 /** Settings home is a grid of tiles. Each tile opens one section, and the back arrow returns to the grid. */
 @Composable
 fun SettingsScreen(core: TerminalCore, startSection: String? = null, onClose: () -> Unit) {
     var section by rememberSaveable { mutableStateOf(startSection) }
+    // a rule chosen on the Access rules page, to list only its people in Users ("" = people without a rule)
+    var usersRule by rememberSaveable { mutableStateOf<String?>(null) }
     val fb = remember { Feedback() }
-    BackHandler(enabled = section != null && !fb.changePin) { section = null }
+    // a person's page sits under Users, so back from it returns there; every other section returns to the hub
+    fun up(sec: String?): String? = if (sec?.startsWith(PERSON) == true) "users" else null
+    BackHandler(enabled = section != null && !fb.changePin) { section = up(section) }
 
     CompositionLocalProvider(LocalFeedback provides fb) { Box(Modifier.fillMaxSize().background(T.bg)) {
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 620.dp).fillMaxSize()) {
@@ -104,10 +109,10 @@ fun SettingsScreen(core: TerminalCore, startSection: String? = null, onClose: ()
                     if (section == null) {
                         DibaMark(Modifier.size(width = 22.dp, height = 29.dp)); Txt("Settings", size = 19, weight = FontWeight.Bold)
                     } else {
-                        Box(Modifier.offset(x = (-10).dp).size(44.dp).clip(RoundedCornerShape(12.dp)).clickable { Sounds.tap(); section = null }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.offset(x = (-10).dp).size(44.dp).clip(RoundedCornerShape(12.dp)).clickable { Sounds.tap(); section = up(section) }, contentAlignment = Alignment.Center) {
                             LineIcon(BACK, T.fg, 22.dp)
                         }
-                        Txt(SECTIONS.first { it.first == section }.second, Modifier.offset(x = (-10).dp), size = 19, weight = FontWeight.Bold)
+                        Txt(if (section!!.startsWith(PERSON)) "Person" else SECTIONS.first { it.first == section }.second, Modifier.offset(x = (-10).dp), size = 19, weight = FontWeight.Bold)
                     }
                 }
                 DButton("Close", onClose, small = true)
@@ -119,11 +124,12 @@ fun SettingsScreen(core: TerminalCore, startSection: String? = null, onClose: ()
                     else (fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.97f)) togetherWith fadeOut(tween(100))
                 }, label = "settings"
             ) { sec ->
-                if (sec == null) Hub(core) { section = it }
+                if (sec == null) Hub(core) { if (it == "users") usersRule = null; section = it }
                 else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    when (sec) {
+                    if (sec.startsWith(PERSON)) PersonTab(core, sec.removePrefix(PERSON)) else when (sec) {
                         "conn" -> ConnectionTab(core)
-                        "users" -> UsersTab(core)
+                        "users" -> UsersTab(core, usersRule, { usersRule = it }) { section = PERSON + it }
+                        "rules" -> AccessRulesTab(core) { usersRule = it; section = "users" }
                         "logs" -> LogsTab(core)
                         "door" -> DoorTab(core)
                         "recog" -> RecognitionTab(core)
@@ -149,17 +155,25 @@ private fun Hub(core: TerminalCore, open: (String) -> Unit) {
     val link by core.link.collectAsState(); val latency by core.latency.collectAsState()
     val info by core.sync.info.collectAsState()
     var last by remember { mutableStateOf<LogRow?>(null) }
-    LaunchedEffect(Unit) { while (true) { last = withContext(Dispatchers.IO) { core.db.logs("all", 1).firstOrNull() }; delay(2000) } }
+    var rulesLine by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            withContext(Dispatchers.IO) { last = core.db.logs("all", 1).firstOrNull(); rulesLine = accessRulesHubLine(core) }
+            delay(2000)
+        }
+    }
     val sys = remember { core.device.system(core.engine.licensed, core.engine.version) }
     val zone = remember { Storage.offset(java.util.TimeZone.getDefault()) }
 
     val tiles = listOf(
         Triple("users", "Users", "${info.enrolled} faces \u00b7 ${info.problems} need a photo"),
+        Triple("rules", "Access rules", rulesLine),
         Triple("logs", "Logs", last?.let { "Last: ${it.title} \u00b7 ${fmt(it.ts, "HH:mm")}" } ?: "Nothing logged yet"),
         Triple("door", "Door", "Relay open for ${s.relaySeconds} s"),
         Triple("recog", "Recognition", "Strictness ${s.matchThreshold} \u00b7 live check ${if (s.liveness) "on" else "off"}"),
         Triple("disp", "Display", "Screensaver after ${s.saverSeconds} s"),
-        Triple("gen", "General", "${sys.model.take(14)} \u00b7 app ${sys.appVersion} \u00b7 logs ${s.logRetentionDays} days")
+        Triple("gen", "General", "${sys.model.take(14)} \u00b7 app ${sys.appVersion} \u00b7 logs ${s.logRetentionDays} days"),
+        Triple("voice", "Voice", if (s.voicePrompts) "On \u00b7 ${VoiceEvent.values().count { s.voiceEnabled(it) }} of ${VoiceEvent.values().size} messages" else "Off")
     )
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cols = if (maxWidth > 520.dp) 3 else 2
@@ -173,7 +187,6 @@ private fun Hub(core: TerminalCore, open: (String) -> Unit) {
                     repeat(cols - row.size) { Box(Modifier.weight(1f)) }
                 }
             }
-            HubTile(Svg.TABS["voice"] ?: "", "Voice", if (s.voicePrompts) "On \u00b7 ${VoiceEvent.values().count { s.voiceEnabled(it) }} of ${VoiceEvent.values().size} messages" else "Off", wide = true) { open("voice") }
             HubTile(Svg.TABS["sys"] ?: "", "System", "$zone \u00b7 ${if (s.clock24) "24-hour" else "12-hour"} clock \u00b7 storage, recovery", wide = true) { open("sys") }
         }
     }
@@ -274,62 +287,6 @@ private fun ConnectionTab(core: TerminalCore) {
         if (problem.isNotEmpty() && link != LinkState.ONLINE) Txt(problem, size = 12, color = T.warn)
         Txt("Users are fetched when the terminal starts, when the gateway sends a sync, or with this button.", size = 11, color = T.mute)
         DButton("Sync users now", { core.sync.syncUsers(); fb.toast("Fetching the users from the gateway") })
-    }
-}
-
-private val AVATARS = listOf(Color(0xFF7FD6E8), Color(0xFF9BE3C0), Color(0xFFF3CF8E), Color(0xFFC6B4F0), Color(0xFFF0A9A0))
-
-@Composable
-private fun UsersTab(core: TerminalCore) {
-    var query by remember { mutableStateOf("") }
-    var list by remember { mutableStateOf(emptyList<PersonRow>()) }
-    val info by core.sync.info.collectAsState()
-    val fb = LocalFeedback.current
-    var withPhoto by remember { mutableStateOf(emptySet<String>()) }
-    LaunchedEffect(query) {
-        while (true) {
-            withContext(Dispatchers.IO) {
-                val l = core.db.people(query)
-                list = l; withPhoto = l.filter { core.photos.hasPerson(it.personId) }.map { it.personId }.toSet()
-            }
-            delay(2000)
-        }
-    }
-
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Stat("${info.enrolled}", "Enrolled faces", Modifier.weight(1f))
-        Stat("${info.problems}", "Need a new photo", Modifier.weight(1f), if (info.problems > 0) T.warn else T.fg)
-    }
-    Field("", query, { query = it }, hint = "Search by name")
-    Card {
-        if (list.isEmpty()) Txt(if (core.settings.isConfigured) "No people yet. They appear after the first sync." else "Set the Gateway ID on the Connection tab to load people.", size = 13, color = T.mute)
-        list.forEachIndexed { i, p ->
-            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(T.line))
-            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // the person's photo; their initials until it has been downloaded
-                StoredPicture(core.photos, { core.photos.personFile(p.personId) }, p.personId + (p.personId in withPhoto), 120, Modifier.size(38.dp).clip(CircleShape)) {
-                    Box(Modifier.fillMaxSize().background(AVATARS[Math.abs(p.name.hashCode()) % AVATARS.size]), contentAlignment = Alignment.Center) {
-                        Txt(p.name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }, size = 13, color = T.onBrand, weight = FontWeight.Bold)
-                    }
-                }
-                Column(Modifier.weight(1f)) { Txt(p.name, size = 14, weight = FontWeight.SemiBold, maxLines = 1); Txt(p.detail, size = 12, color = T.mute, maxLines = 1) }
-                when (p.status) {
-                    "enrolled" -> Tag("Enrolled", T.ok); "rejected" -> Tag("Rejected", T.bad); "pending" -> Tag("Pending", T.warn); else -> Tag("No photo", T.mute)
-                }
-            }
-        }
-    }
-    DButton("Enrol all again", {
-        fb.ask("Enrol every face again?", "Every stored face is deleted and made again from its photo. People are not recognised until their photo has been enrolled again, which can take a few minutes.", "Enrol all again") {
-            core.reenrolAll(); fb.toast("Enrolling all faces again")
-        }
-    })
-}
-
-@Composable
-private fun Stat(value: String, label: String, modifier: Modifier, color: Color = T.fg) {
-    Column(modifier.clip(RoundedCornerShape(12.dp)).background(T.bg).padding(horizontal = 12.dp, vertical = 10.dp)) {
-        Txt(value, size = 22, color = color, mono = true); Txt(label, size = 12, color = T.mute)
     }
 }
 

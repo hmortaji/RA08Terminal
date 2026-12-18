@@ -91,16 +91,27 @@ class GatewayApi(private val settings: Settings, private val device: DeviceInfo)
         return out.values.toList()
     }
 
-    /** The access rules of this gateway (GET /api/gateway/edge/access-rules), as raw JSON objects. */
-    fun accessRules(): List<JSONObject> {
-        val text = call("GET", "${settings.serverUrl}/api/gateway/edge/access-rules?gatewayId=${q(settings.gatewayId)}")
-        val root = org.json.JSONTokener(text).nextValue()
-        val arr = when (root) {
-            is org.json.JSONArray -> root
-            is JSONObject -> root.optJSONArray("accessRules") ?: root.optJSONArray("rules")
-            else -> null
-        } ?: throw IllegalStateException("Access rules response has no list")
-        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+    /** The access rules of this gateway (GET /api/gateway/edge/access-rules). */
+    fun accessRules(): AccessRulesResponse =
+        parseAccessRules(call("GET", "${settings.serverUrl}/api/gateway/edge/access-rules?gatewayId=${q(settings.gatewayId)}"))
+
+    /** [defaultRuleId]: the gateway's own rule, which people without a rule of their own follow; null when it has none. */
+    data class AccessRulesResponse(val defaultRuleId: String?, val rules: List<JSONObject>)
+
+    companion object {
+        /** Reads { defaultAccessRuleId, accessRules: [...] }, or a bare list from an older gateway (no default then). */
+        fun parseAccessRules(text: String): AccessRulesResponse {
+            val root = org.json.JSONTokener(text).nextValue()
+            val arr = when (root) {
+                is org.json.JSONArray -> root
+                is JSONObject -> root.optJSONArray("accessRules") ?: root.optJSONArray("rules")
+                else -> null
+            } ?: throw IllegalStateException("Access rules response has no list")
+            val default = (root as? JSONObject)?.let { o ->
+                if (o.has("defaultAccessRuleId") && !o.isNull("defaultAccessRuleId")) o.optString("defaultAccessRuleId").takeIf { it.isNotBlank() } else null
+            }
+            return AccessRulesResponse(default, (0 until arr.length()).mapNotNull { arr.optJSONObject(it) })
+        }
     }
 
     fun postEnrolments(results: List<JSONObject>) {
