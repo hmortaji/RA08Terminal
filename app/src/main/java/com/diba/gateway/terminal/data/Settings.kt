@@ -45,8 +45,8 @@ class Settings(private val ctx: Context) {
     var liveness: Boolean get() = b("liveness", true); set(v) = put("liveness", v)
     /** Match only a face held in the oval; people walking past are not checked. Off matches any face the camera sees. */
     var ovalOnly: Boolean get() = b("ovalOnly", true); set(v) = put("ovalOnly", v)
-    /** Log photos come out upside down on some boards: show them turned half a turn. Applies to the photos already kept too. */
-    var flipLogPhotos: Boolean get() = b("flipLogPhotos", false); set(v) = put("flipLogPhotos", v)
+    /** Log photos come out upside down on the RA08: show them turned half a turn (on by default). Applies to the photos already kept too. */
+    var flipLogPhotos: Boolean get() = b("flipLogPhotos", true); set(v) = put("flipLogPhotos", v)
     var livenessThreshold: Int get() = i("livenessThreshold", 65); set(v) = put("livenessThreshold", v)
     var rejectBlur: Boolean get() = b("rejectBlur", true); set(v) = put("rejectBlur", v)
     var rejectPose: Boolean get() = b("rejectPose", true); set(v) = put("rejectPose", v)
