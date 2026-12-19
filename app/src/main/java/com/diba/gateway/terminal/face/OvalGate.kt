@@ -71,14 +71,15 @@ object OvalGate {
      * someone else is bigger in the picture. The engine matches only the biggest face, so the door would open for the
      * wrong person; nobody is matched until the person at the oval is the biggest face.
      */
-    data class Pick(val readyTrack: Long?, val settling: Boolean, val crowded: Boolean)
+    data class Pick(val readyTrack: Long?, val settling: Boolean, val crowded: Boolean, val track: Long? = null)
 
     fun pick(faces: List<Face>): Pick {
         val largest = faces.maxByOrNull { it.size } ?: return Pick(null, false, false)
         if (faces.any { it.ok && it.trackId != largest.trackId }) return Pick(null, false, true)
         return when {
-            largest.ready -> Pick(largest.trackId, false, false)
-            largest.ok -> Pick(null, true, false)
+            largest.ready -> Pick(largest.trackId, false, false, largest.trackId)
+            // still waiting out the hold: [track] may be matched already, but nothing is done until it is ready
+            largest.ok -> Pick(null, true, false, largest.trackId)
             else -> Pick(null, false, false)
         }
     }

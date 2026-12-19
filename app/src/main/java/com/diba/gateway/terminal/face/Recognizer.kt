@@ -46,6 +46,8 @@ class Recognizer(
         const val CLEAR_MISSES = 3
         /** A score this far below the match threshold is a clear miss, not a near one. */
         const val CLEAR_MISS_MARGIN = 15f
+        /** An answer kept for a face in its hold is dropped if the hold has not ended this long after. */
+        const val HELD_MAX_MS = 3000L
     }
 
     /**
@@ -62,7 +64,19 @@ class Recognizer(
     @Volatile var oval: OvalGate.Oval = OvalGate.DEFAULT
     private val dwell = OvalGate.Dwell()
     // the face that passed the oval check in the last frame; only the frame thread writes it
-    private var readyTrack = -1L
+    @Volatile private var readyTrack = -1L
+    // the face in the oval still waiting out its hold; it is matched meanwhile, so the answer is ready when the hold ends
+    @Volatile private var settlingTrack = -1L
+
+    /** An answer for a face still in its hold: given once the hold ends, dropped if the face leaves first. */
+    private class Held(val track: Long, val at: Long, val give: () -> Unit)
+    private val held = java.util.concurrent.atomic.AtomicReference<Held?>(null)
+
+    /** Gives an answer now if its face is ready (or the oval check is off), else keeps it for when the hold ends. */
+    private fun answer(track: Long, give: () -> Unit) {
+        if (!settings.ovalOnly || track < 0 || track == readyTrack) { held.set(null); give() }
+        else held.set(Held(track, System.currentTimeMillis(), give))
+    }
     @Volatile private var running = false
     private var frame: ByteArray? = null
     private var frameW = 0; private var frameH = 0
@@ -119,10 +133,19 @@ class Recognizer(
                 frameBusy = false
                 val presence = presence(det, rot)
                 listener.onFaces(count, presence)
-                // only a face held in the oval is matched; people walking past are seen but never checked
-                if (presence == Presence.READY && det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > JOB_INTERVAL_MS) {
+                // an answer that came during the hold is given now that the hold is over, or dropped with its face
+                held.get()?.also { h ->
+                    when {
+                        presence == Presence.READY && h.track == readyTrack -> { if (held.compareAndSet(h, null) && System.currentTimeMillis() - h.at < HELD_MAX_MS) h.give() }
+                        presence == Presence.SETTLING && h.track == settlingTrack -> {}
+                        else -> { held.compareAndSet(h, null) }
+                    }
+                }
+                // only a face in the oval is matched, from the start of its hold; people walking past are seen but never checked
+                val matchable = presence == Presence.READY || (presence == Presence.SETTLING && settings.ovalOnly && settlingTrack >= 0)
+                if (matchable && det != null && det.message != null && det.message.isNotEmpty() && System.currentTimeMillis() - lastJob > JOB_INTERVAL_MS) {
                     // with the oval check on, only the face that passed it is sent for matching
-                    val track = if (settings.ovalOnly) readyTrack else -1L
+                    val track = if (!settings.ovalOnly) -1L else if (presence == Presence.READY) readyTrack else settlingTrack
                     val images = det.images.filter { track < 0 || it.trackId == track }
                     if (images.isNotEmpty()) {
                         val opts = arrayOfNulls<FacePassTrackOptions>(images.size)
@@ -145,7 +168,7 @@ class Recognizer(
     /** Where the best face in this frame stands with the guide (always READY with the check turned off in Settings). */
     private fun presence(det: mcv.facepass.types.FacePassDetectionResult?, rot: Int): Presence {
         val faces = det?.faceList
-        readyTrack = -1L
+        readyTrack = -1L; settlingTrack = -1L
         if (faces.isNullOrEmpty()) { dwell.clear(); attempts.clear(); return Presence.NONE }
         if (!settings.ovalOnly) return Presence.READY
         val now = System.currentTimeMillis()
@@ -159,6 +182,7 @@ class Recognizer(
         }
         val pick = OvalGate.pick(seen)
         pick.readyTrack?.let { readyTrack = it }
+        if (pick.settling) pick.track?.let { settlingTrack = it }
         return when {
             pick.crowded -> Presence.CROWDED
             pick.readyTrack != null -> Presence.READY
@@ -218,7 +242,10 @@ class Recognizer(
         val n = (misses[r.trackId] ?: 0) + 1
         if (misses.size > 50) misses.clear()
         misses[r.trackId] = n
-        if (n == CLEAR_MISSES) listener.onReject(false, r.trackId, attempts[r.trackId] ?: n, System.currentTimeMillis() - job.at)
+        if (n == CLEAR_MISSES) {
+            val tries = attempts[r.trackId] ?: n; val ms = System.currentTimeMillis() - job.at
+            answer(r.trackId) { listener.onReject(false, r.trackId, tries, ms) }
+        }
     }
 
     private fun matchLoop() {
@@ -233,17 +260,18 @@ class Recognizer(
                     when (r.recognitionState) {
                         FacePassRecognitionState.RECOGNITION_PASS -> {
                             misses.remove(r.trackId)
-                            listener.onMatch(hex(r.faceToken), r.detail?.searchScore ?: 0f, r.trackId,
-                                attempts.remove(r.trackId) ?: 1, System.currentTimeMillis() - job.at)
+                            val token = hex(r.faceToken); val score = r.detail?.searchScore ?: 0f
+                            val tries = attempts.remove(r.trackId) ?: 1; val ms = System.currentTimeMillis() - job.at
+                            answer(r.trackId) { listener.onMatch(token, score, r.trackId, tries, ms) }
                             // let the same person be recognised again a moment later
                             timer.schedule({ runCatching { engine.handler?.setMessage(r.trackId, 0) } }, 2, TimeUnit.SECONDS)
                         }
                         FacePassRecognitionState.RECOGNITION_RETRY -> retried(r, job)
                         FacePassRecognitionState.RECOGNITION_RETRY_EXPIRED -> {
                             val early = (misses.remove(r.trackId) ?: 0) >= CLEAR_MISSES
-                            val tries = attempts.remove(r.trackId) ?: 1
-                            if (!early) listener.onReject(r.livenessErrorCode == FacePassLivenessErrorCode.LIVENESS_UNPASS_ERROR_CODE, r.trackId,
-                                tries, System.currentTimeMillis() - job.at)
+                            val tries = attempts.remove(r.trackId) ?: 1; val ms = System.currentTimeMillis() - job.at
+                            val liveness = r.livenessErrorCode == FacePassLivenessErrorCode.LIVENESS_UNPASS_ERROR_CODE
+                            if (!early) answer(r.trackId) { listener.onReject(liveness, r.trackId, tries, ms) }
                         }
                         else -> {}
                     }

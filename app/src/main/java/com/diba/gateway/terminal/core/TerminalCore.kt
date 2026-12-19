@@ -405,7 +405,12 @@ class TerminalCore(val app: Application) {
             val parts = listOfNotNull(
                 if (settledAt > 0 && readyAt >= settledAt) "hold ${s(readyAt - settledAt)}" else null,
                 // the engine's own time on the last try; the rest of the match time is waiting for a frame good enough to send
-                if (readyAt > 0 && matchedAt >= readyAt) "match ${s(matchedAt - readyAt)}" + (if (engineMs > 0) " (engine ${s(engineMs)})" else "") else null,
+                when {
+                    readyAt <= 0 || matchedAt < readyAt -> null
+                    // the engine answered while the face was still holding still: given the moment the hold ended
+                    matchedAt - readyAt < 100 -> "answered during the hold" + (if (engineMs > 0) " (engine ${s(engineMs)})" else "")
+                    else -> "match ${s(matchedAt - readyAt)}" + (if (engineMs > 0) " (engine ${s(engineMs)})" else "")
+                },
                 if (attempts > 0) "$attempts ${if (attempts == 1) "try" else "tries"}" else null
             )
             return "${s(doneAt - start)}: ${parts.joinToString(", ")}"
