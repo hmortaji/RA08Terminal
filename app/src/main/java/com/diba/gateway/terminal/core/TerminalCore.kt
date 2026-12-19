@@ -397,14 +397,15 @@ class TerminalCore(val app: Application) {
      * a match or a refusal (or the terminal gave up). [attempts]: 0 when none were sent.
      */
     class Timing(val settledAt: Long, val readyAt: Long, val matchedAt: Long, val attempts: Int, val engineMs: Long) {
-        /** For the log, e.g. "1.4 s: hold 0.6 s, match 0.8 s, 2 tries". */
+        /** For the log, e.g. "1.4 s: hold 0.6 s, match 0.8 s (engine 0.3 s), 2 tries". */
         fun text(doneAt: Long): String {
             fun s(ms: Long) = String.format(java.util.Locale.ENGLISH, "%.1f s", ms / 1000.0)
             val start = if (settledAt > 0) settledAt else readyAt
             if (start <= 0) return ""
             val parts = listOfNotNull(
                 if (settledAt > 0 && readyAt >= settledAt) "hold ${s(readyAt - settledAt)}" else null,
-                if (readyAt > 0 && matchedAt >= readyAt) "match ${s(matchedAt - readyAt)}" else null,
+                // the engine's own time on the last try; the rest of the match time is waiting for a frame good enough to send
+                if (readyAt > 0 && matchedAt >= readyAt) "match ${s(matchedAt - readyAt)}" + (if (engineMs > 0) " (engine ${s(engineMs)})" else "") else null,
                 if (attempts > 0) "$attempts ${if (attempts == 1) "try" else "tries"}" else null
             )
             return "${s(doneAt - start)}: ${parts.joinToString(", ")}"
