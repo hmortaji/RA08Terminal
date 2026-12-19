@@ -5,6 +5,8 @@ import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.border
 import androidx.compose.animation.togetherWith
@@ -183,8 +185,9 @@ private fun Hub(core: TerminalCore, open: (String) -> Unit) {
             HubTile(Svg.TABS["conn"] ?: "", "Connection", if (s.gatewayId.isBlank()) "Not set up" else s.gatewayId, wide = true, mono = s.gatewayId.isNotBlank(),
                 trailing = { ConnPill(link, latency) }) { open("conn") }
             tiles.chunked(cols).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    row.forEach { (key, title, sub) -> HubTile(Svg.TABS[key] ?: "", title, sub, Modifier.weight(1f)) { open(key) } }
+                // tiles in a row share the tallest one's height, as the sketch's grid does
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { (key, title, sub) -> HubTile(Svg.TABS[key] ?: "", title, sub, Modifier.weight(1f).fillMaxHeight()) { open(key) } }
                     repeat(cols - row.size) { Box(Modifier.weight(1f)) }
                 }
             }
